@@ -50,8 +50,25 @@ export async function extractMetaData() {
         continue;
       }
 
+      // Use extension field when mimeType is missing/generic (e.g., application/octet-stream)
+      // Since .mp3 was moved from title to extension field, we need explicit format info
+      let effectiveMimeType = mimeType;
+      if (!effectiveMimeType || effectiveMimeType === "application/octet-stream" || effectiveMimeType.includes("octet")) {
+        const extMap: Record<string, string> = {
+          mp3: "audio/mpeg",
+          wav: "audio/wav",
+          ogg: "audio/ogg",
+          flac: "audio/flac",
+          m4a: "audio/mp4",
+          aac: "audio/aac",
+          wma: "audio/x-ms-wma",
+        };
+        effectiveMimeType = extMap[song.extension?.toLowerCase()] || mimeType;
+        console.log(`  Using extension-derived mimeType: ${effectiveMimeType} (from .${song.extension})`);
+      }
+
       const metadata = await parseWebStream(body, {
-        mimeType: mimeType ?? undefined,
+        mimeType: effectiveMimeType ?? undefined,
         size,
       });
 

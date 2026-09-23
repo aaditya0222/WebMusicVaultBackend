@@ -60,6 +60,11 @@ const sendOtpService = async ({
   try {
     await sendEmail({ to: user.email, subject, html });
   } catch (err) {
+    // Roll back the saved OTP + throttle so a failed send does not
+    // leave the user blocked from retrying for a full minute.
+    user.otp = undefined;
+    user.otpExpiry = undefined;
+    await user.save();
     throw new ApiError(
       HttpStatus.InternalServerError,
       "Failed to send OTP email",
