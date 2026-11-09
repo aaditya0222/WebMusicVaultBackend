@@ -5,6 +5,7 @@ import { z } from "zod";
 const envSchema = z.object({
   PORT: z.coerce.number(),
   MONGODB_URI: z.url(),
+  REDIS_URI: z.url(),
   NODE_ENV: z.enum(["development", "production"]),
   ACCESS_TOKEN_SECRET: z.string().min(1, "Access token secret is required"),
   REFRESH_TOKEN_SECRET: z.string().min(1, "Refresh token secret is required"),

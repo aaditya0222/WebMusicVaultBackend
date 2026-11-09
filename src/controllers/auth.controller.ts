@@ -10,6 +10,9 @@ import {
   LoginRequest,
   SendOtpRequest,
   SetPasswordRequest,
+  ChangePasswordRequest,
+  ChangeEmailRequest,
+  CheckPasswordRequest,
   usernameSchema,
   VerifyEmailRequest,
 } from "../schemas/user.schema";
@@ -21,9 +24,13 @@ import {
   setPasswordService,
   verifyEmailService,
   refreshAccessTokenService,
+  changePasswordService,
+  checkPasswordService,
+  changeEmailService,
 } from "../services/auth.services";
 import type { UserI } from "../models/user.model";
 import User from "../models/user.model";
+import { Types } from "mongoose";
 
 const options: CookieOptions = {
   httpOnly: true,
@@ -46,7 +53,7 @@ const oauthLogin = asyncHandler(
 
     const code = crypto.randomUUID();
     oauthCodes.set(code, refreshToken);
-    setTimeout(() => oauthCodes.delete(code), 60_000);// js supports _ as commas of real life numbers.
+    setTimeout(() => oauthCodes.delete(code), 60_000); // js supports _ as commas of real life numbers.
 
     res.redirect(`${env.FRONTEND_URL}?auth=success&code=${code}`);
   },
@@ -65,12 +72,14 @@ const exchangeOauthCode = asyncHandler(
       throw new ApiError(HttpStatus.BadRequest, "Invalid or expired code");
     }
 
-    oauthCodes.delete(code); 
+    oauthCodes.delete(code);
 
     res
       .status(HttpStatus.OK)
       .cookie("refreshToken", refreshToken, options)
-      .json(new ApiResponse(HttpStatus.OK, "Token exchanged successfully", null));
+      .json(
+        new ApiResponse(HttpStatus.OK, "Token exchanged successfully", null),
+      );
   },
 );
 
@@ -173,11 +182,41 @@ const setPassword = asyncHandler(async (req: Request, res: Response) => {
     );
 });
 
+const changePassword = asyncHandler(async (req: Request, res: Response) => {
+  const data = req.body as ChangePasswordRequest & { userId: Types.ObjectId };
+  data.userId = req.user?._id as Types.ObjectId;
+
+  const { refreshToken, accessToken, user } = await changePasswordService(data);
+
+  res
+    .status(HttpStatus.OK)
+    .cookie("refreshToken", refreshToken, options)
+    .json(
+      new ApiResponse(HttpStatus.OK, "Successfully changed password", {
+        user,
+        accessToken,
+      }),
+    );
+});
+
+const checkPassword = asyncHandler(async (req: Request, res: Response) => {
+  const data = req.body as CheckPasswordRequest & { userId: Types.ObjectId };
+  data.userId = req.user?._id as Types.ObjectId;
+
+  const isValid = await checkPasswordService(data);
+
+  res
+    .status(HttpStatus.OK)
+    .json(
+      new ApiResponse(HttpStatus.OK, "Password verified successfully", isValid),
+    );
+});
+
 const sendOtp = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const { identifier } = req.body as SendOtpRequest["body"];
+    const { identifier, email } = req.body as SendOtpRequest["body"];
     const { purpose } = req.query as SendOtpRequest["query"];
-    await sendOtpService({ identifier, purpose });
+    await sendOtpService({ identifier, purpose, email });
     res
       .status(HttpStatus.OK)
       .json(
@@ -189,6 +228,23 @@ const sendOtp = asyncHandler(
       );
   },
 );
+
+const changeEmail = asyncHandler(async (req: Request, res: Response) => {
+  const data = req.body as ChangeEmailRequest & { userId: Types.ObjectId };
+  data.userId = req.user?._id as Types.ObjectId;
+
+  const { refreshToken, accessToken, user } = await changeEmailService(data);
+
+  res
+    .status(HttpStatus.OK)
+    .cookie("refreshToken", refreshToken, options)
+    .json(
+      new ApiResponse(HttpStatus.OK, "Successfully changed email", {
+        user,
+        accessToken,
+      }),
+    );
+});
 
 const verifyEmail = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
@@ -238,6 +294,8 @@ export {
   suggestUsername,
   verifyUsername,
   setPassword,
+  changePassword,
+  checkPassword,
   login,
   logout,
   refreshAccessToken,
@@ -245,4 +303,5 @@ export {
   exchangeOauthCode,
   sendOtp,
   verifyEmail,
+  changeEmail,
 };

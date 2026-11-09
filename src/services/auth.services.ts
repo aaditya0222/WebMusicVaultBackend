@@ -10,6 +10,9 @@ import {
   RegisterRequest,
   SetPasswordRequest,
   VerifyEmailRequest,
+  ChangePasswordRequest,
+  ChangeEmailRequest,
+  CheckPasswordRequest,
 } from "../schemas/user.schema";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import bcrypt from "bcryptjs";
@@ -301,6 +304,131 @@ const refreshAccessTokenService = async (
   return { accessToken, newRefreshToken };
 };
 
+const changePasswordService = async ({
+  newPassword,
+  otp,
+  userId,
+}: ChangePasswordRequest & { userId: Types.ObjectId }): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  user: UserI;
+}> => {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new ApiError(HttpStatus.NotFound, "User not found");
+  }
+
+  // Verify OTP
+  if (!user.otp || !user.otpExpiry) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      "No OTP found. Please request a new one.",
+      { code: ErrorCode.OTP_NOT_FOUND },
+    );
+  }
+  if (user.otpExpiry < new Date()) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      "OTP expired. Please try again.",
+      {
+        code: ErrorCode.OTP_EXPIRED,
+      },
+    );
+  }
+  const isVerified = await verifyOtp(otp, user.otp);
+  if (!isVerified) {
+    throw new ApiError(HttpStatus.BadRequest, "Invalid OTP. Please try again.");
+  }
+
+  // Update password
+  user.password = newPassword;
+  user.otp = undefined;
+  user.otpExpiry = undefined;
+  await user.save();
+
+  const { accessToken, refreshToken } = await user.generateAuthTokens();
+  return { accessToken, refreshToken, user };
+};
+
+const checkPasswordService = async ({
+  currentPassword,
+  userId,
+}: CheckPasswordRequest & { userId: Types.ObjectId }): Promise<boolean> => {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new ApiError(HttpStatus.NotFound, "User not found");
+  }
+
+  const isCorrect = await user.isPasswordCorrect(currentPassword);
+  if (!isCorrect) {
+    throw new ApiError(
+      HttpStatus.Unauthorized,
+      "Current password is incorrect",
+    );
+  }
+
+  return true;
+};
+
+const changeEmailService = async ({
+  newEmail,
+  otp,
+  userId,
+}: ChangeEmailRequest & { userId: Types.ObjectId }): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  user: UserI;
+}> => {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new ApiError(HttpStatus.NotFound, "User not found");
+  }
+
+  // Verify OTP
+  if (!user.otp || !user.otpExpiry) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      "No email change request found. Please request a new one.",
+      { code: ErrorCode.OTP_NOT_FOUND },
+    );
+  }
+  if (user.otpExpiry < new Date()) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      "OTP expired. Please try again.",
+      {
+        code: ErrorCode.OTP_EXPIRED,
+      },
+    );
+  }
+  const isVerified = await verifyOtp(otp, user.otp);
+  if (!isVerified) {
+    throw new ApiError(HttpStatus.BadRequest, "Invalid OTP. Please try again.");
+  }
+
+  // Check if new email is already taken by another user
+  const existingEmailUser = await User.findOne({ email: newEmail });
+  if (
+    existingEmailUser &&
+    existingEmailUser._id.toString() !== user._id.toString()
+  ) {
+    throw new ApiError(
+      HttpStatus.Conflict,
+      "Email already taken by another account",
+    );
+  }
+
+  // Update email
+  user.email = newEmail;
+  user.isEmailVerified = true;
+  user.otp = undefined;
+  user.otpExpiry = undefined;
+  await user.save();
+
+  const { accessToken, refreshToken } = await user.generateAuthTokens();
+  return { accessToken, refreshToken, user };
+};
+
 export {
   generateRefreshToken,
   generateAccessToken,
@@ -309,4 +437,7 @@ export {
   setPasswordService,
   verifyEmailService,
   refreshAccessTokenService,
+  changePasswordService,
+  checkPasswordService,
+  changeEmailService,
 };

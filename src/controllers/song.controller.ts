@@ -94,7 +94,7 @@ const deleteSongById = asyncHandler(
       .json(new ApiResponse(HttpStatus.OK, `song deleted successfully`, null));
   },
 );
-//this must be furthur extend to give random songs as per the given genre, tag , author or artist
+
 const getRandomSong = asyncHandler(async (req: Request, res: Response) => {
   const {
     params: { count },

@@ -7,6 +7,7 @@ import { sendEmail } from "./email.services";
 import bcrypt from "bcryptjs";
 import { SendOtpService } from "../schemas/user.schema";
 import { ErrorCode } from "../utils/ErrorCode";
+
 const generateOtp = (): string => {
   const otp = crypto.randomInt(100000, 1000000).toString();
   return otp;
@@ -15,6 +16,7 @@ const generateOtp = (): string => {
 const sendOtpService = async ({
   identifier,
   purpose,
+  email,
 }: SendOtpService): Promise<void> => {
   const user = await User.findOne({
     $or: [{ email: identifier }, { username: identifier }],
@@ -25,6 +27,7 @@ const sendOtpService = async ({
       `User with this credentials doesn't exist`,
     );
   }
+  email = email ? email : user.email;
   if (purpose === "set-password" && user.password) {
     throw new ApiError(HttpStatus.Conflict, "Password already set");
   }
@@ -58,7 +61,7 @@ const sendOtpService = async ({
 
   const { subject, html } = generateOtpEmail(otp);
   try {
-    await sendEmail({ to: user.email, subject, html });
+    await sendEmail({ to: email, subject, html });
   } catch (err) {
     // Roll back the saved OTP + throttle so a failed send does not
     // leave the user blocked from retrying for a full minute.

@@ -32,7 +32,12 @@ const otp = z.coerce
   .trim()
   .length(6, "Otp must be combination of 6 numbers");
 
-const purpose = z.enum(["verify-email", "set-password", "edit-password"]);
+const purpose = z.enum([
+  "verify-email",
+  "set-password",
+  "edit-password",
+  "change-email",
+]);
 
 const registerSchema = z.object({
   body: z.object({
@@ -67,6 +72,7 @@ const setPasswordSchema = z.object({
 const sendOtpSchema = z.object({
   body: z.object({
     identifier,
+    email: email.optional(),
   }),
   query: z.object({
     purpose,
@@ -91,6 +97,29 @@ const updateUserSchema = z.object({
   }),
 });
 
+// Change password schema
+const changePasswordSchema = z.object({
+  body: z.object({
+    newPassword: password,
+    otp,
+  }),
+});
+
+// Check password schema
+const checkPasswordSchema = z.object({
+  body: z.object({
+    currentPassword: password,
+  }),
+});
+
+// Change email schema
+const changeEmailSchema = z.object({
+  body: z.object({
+    newEmail: email,
+    otp,
+  }),
+});
+
 type SendOtpService = z.infer<typeof sendOtpSchema>["body"] &
   z.infer<typeof sendOtpSchema>["query"];
 type RegisterRequest = z.infer<typeof registerSchema>["body"];
@@ -103,6 +132,9 @@ type SendOtpRequest = {
 };
 type VerifyEmailRequest = z.infer<typeof verifyEmailSchema>["body"];
 type UpdateUserRequest = z.infer<typeof updateUserSchema>["body"];
+type ChangePasswordRequest = z.infer<typeof changePasswordSchema>["body"];
+type ChangeEmailRequest = z.infer<typeof changeEmailSchema>["body"];
+type CheckPasswordRequest = z.infer<typeof checkPasswordSchema>["body"];
 
 export {
   registerSchema,
@@ -121,4 +153,10 @@ export {
   UpdateUserRequest,
   usernameSchema,
   SendOtpService,
+  changePasswordSchema,
+  checkPasswordSchema,
+  changeEmailSchema,
+  ChangePasswordRequest,
+  ChangeEmailRequest,
+  CheckPasswordRequest,
 };
