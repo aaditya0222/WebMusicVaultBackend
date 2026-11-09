@@ -55,6 +55,7 @@ const envSchema = z.object({
   MAINTENANCE_MODE: z
     .enum(["true", "false"])
     .transform((val) => val === "true"),
+  COMPANY_EMAIL: z.string().nonempty("Company email is required"),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

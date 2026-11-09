@@ -20,6 +20,8 @@ import { TokenPayload } from "../types/types";
 const accessTokenExpiry = env.ACCESS_TOKEN_EXPIRY as StringValue;
 const refreshTokenExpiry = env.REFRESH_TOKEN_EXPIRY as StringValue;
 import { ErrorCode } from "../utils/ErrorCode";
+import { redis } from "../config/config";
+import { email } from "zod";
 
 interface LoginAndRegisterData {
   username: string;
@@ -383,7 +385,22 @@ const changeEmailService = async ({
   if (!user) {
     throw new ApiError(HttpStatus.NotFound, "User not found");
   }
+  const emailToBeVerified = await redis.get(`email:${user._id}`);
 
+  if (!emailToBeVerified) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      "Email change request expired or not found.",
+      { code: ErrorCode.OTP_NOT_FOUND },
+    );
+  }
+
+  if (newEmail.toLowerCase() !== emailToBeVerified.toLowerCase()) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      "The email does not match the pending email change request.",
+    );
+  }
   // Verify OTP
   if (!user.otp || !user.otpExpiry) {
     throw new ApiError(

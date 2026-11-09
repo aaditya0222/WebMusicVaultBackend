@@ -216,16 +216,16 @@ const sendOtp = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { identifier, email } = req.body as SendOtpRequest["body"];
     const { purpose } = req.query as SendOtpRequest["query"];
-    await sendOtpService({ identifier, purpose, email });
-    res
-      .status(HttpStatus.OK)
-      .json(
-        new ApiResponse(
-          HttpStatus.OK,
-          "Successfully send the otp to your email",
-          null,
-        ),
-      );
+    const sentTo = await sendOtpService({ identifier, purpose, email });
+    res.status(HttpStatus.OK).json(
+      new ApiResponse(
+        HttpStatus.OK,
+        "Successfully send the otp to your email",
+        {
+          sentTo,
+        },
+      ),
+    );
   },
 );
 

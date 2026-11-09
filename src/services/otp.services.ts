@@ -7,7 +7,8 @@ import { sendEmail } from "./email.services";
 import bcrypt from "bcryptjs";
 import { SendOtpService } from "../schemas/user.schema";
 import { ErrorCode } from "../utils/ErrorCode";
-
+import { env } from "../config/env";
+import { redis } from "../config/config";
 const generateOtp = (): string => {
   const otp = crypto.randomInt(100000, 1000000).toString();
   return otp;
@@ -17,7 +18,7 @@ const sendOtpService = async ({
   identifier,
   purpose,
   email,
-}: SendOtpService): Promise<void> => {
+}: SendOtpService): Promise<string> => {
   const user = await User.findOne({
     $or: [{ email: identifier }, { username: identifier }],
   });
@@ -27,7 +28,6 @@ const sendOtpService = async ({
       `User with this credentials doesn't exist`,
     );
   }
-  email = email ? email : user.email;
   if (purpose === "set-password" && user.password) {
     throw new ApiError(HttpStatus.Conflict, "Password already set");
   }
@@ -41,6 +41,35 @@ const sendOtpService = async ({
       { code: ErrorCode.GOOGLE_ACCOUNT },
     );
   }
+  // change-email: the OTP must travel to the NEW inbox, so the address is
+  // mandatory and gets pre-checked here for early, clear feedback.
+  if (purpose === "change-email") {
+    if (!email) {
+      throw new ApiError(
+        HttpStatus.BadRequest,
+        "New email is required for an email change",
+      );
+    }
+    if (email === user.email) {
+      throw new ApiError(
+        HttpStatus.Conflict,
+        "This is already your current email",
+      );
+    }
+    if (await User.exists({ email })) {
+      throw new ApiError(
+        HttpStatus.Conflict,
+        "Email is already taken by another account",
+      );
+    }
+    if (email === env.COMPANY_EMAIL) {
+      throw new ApiError(
+        HttpStatus.Conflict,
+        "You cannot use this reserved company email",
+      );
+    }
+  }
+  email = email ? email : user.email;
   if (user.otpExpiry && user.otpExpiry.getTime() - 9 * 60 * 1000 > Date.now()) {
     throw new ApiError(
       HttpStatus.TooManyRequests,
@@ -57,6 +86,12 @@ const sendOtpService = async ({
   const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
   user.otp = hashedOtp;
   user.otpExpiry = otpExpiry;
+  // change-email: remember WHICH address the OTP proves ownership of. The
+  // later change-email call swaps in this stored value, never a client-sent
+  // email, so the submitted OTP always matches the address being set.
+  if (purpose === "change-email") {
+    await redis.set(`email:${user._id}`, email, "EX", 600);
+  }
   await user.save();
 
   const { subject, html } = generateOtpEmail(otp);
@@ -76,6 +111,8 @@ const sendOtpService = async ({
   if (process.env.NODE_ENV === "development") {
     console.log(`OTP for ${identifier}: ${otp}`);
   }
+  // Let the client show/lock the exact address the OTP went to.
+  return email;
 };
 
 export { sendOtpService };
