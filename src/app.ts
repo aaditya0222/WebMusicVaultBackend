@@ -49,16 +49,32 @@ const strictLimiter = rateLimit({
   ),
   standardHeaders: true,
   legacyHeaders: false,
+  // The 20-request budget is reserved for security-sensitive auth calls
+  // (login/signup, request-otp, verify-email, set-password, oauth). Cheap
+  // session-maintenance routes skip it — refresh happens ~daily per device
+  // but logout/username checks are churn that would lock legit users out of
+  // *logging in* for 15 min. They still pass through the global limiter.
+  skip: (req) =>
+    [
+      "/refresh-token",
+      "/logout",
+      "/verify-username",
+      "/username-suggestions",
+      "/exchange-code",
+    ].includes(req.path),
 });
 
-// Dedicated, less aggressive limiter for the song API (list/search/pagination).
-// The strict auth limiter is NOT suitable here — debounced search + infinite
-// scroll easily exceed 20 requests per 15 minutes for a normal user.
-const songLimiter = rateLimit({
+// Dedicated limiter for the account-security endpoints (check-password,
+// change-password, change-email). These live under /api/v1/user, so without
+// this they'd only face the broad global limiter (1000/15min) — enough to
+// brute-force current-password checks and 6-digit OTP guesses. A full flow
+// costs ~2-3 requests (verify current password + commit), so 10/15min in
+// production leaves normal users plenty of headroom.
+const securityLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: env.NODE_ENV === "production" ? 75 : 2000,
+  max: env.NODE_ENV === "production" ? 10 : 2000,
   message: rateLimitResponse(
-    "Too many requests, please slow down and try again in a few minutes",
+    "Too many security attempts, please try again after 15 minutes",
   ),
   standardHeaders: true,
   legacyHeaders: false,
@@ -83,7 +99,9 @@ app.use(maintenanceMiddleware);
 app.use(helmet());
 app.use(limiter);
 app.use("/api/v1/auth", strictLimiter);
-app.use("/api/v1/song", songLimiter);
+app.use("/api/v1/user/check-password", securityLimiter);
+app.use("/api/v1/user/change-password", securityLimiter);
+app.use("/api/v1/user/change-email", securityLimiter);
 
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true, limit: "5mb" }));

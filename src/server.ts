@@ -8,7 +8,7 @@ const startServer = async (): Promise<void> => {
     await connectDb();
     app.listen(env.PORT);
     console.log("Successfully Started Server on port ", env.PORT);
-    await extractMetaData();
+    // await extractMetaData();
   } catch (error) {
     if (error instanceof Error) {
       console.error(

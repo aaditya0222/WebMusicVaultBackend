@@ -21,7 +21,6 @@ const accessTokenExpiry = env.ACCESS_TOKEN_EXPIRY as StringValue;
 const refreshTokenExpiry = env.REFRESH_TOKEN_EXPIRY as StringValue;
 import { ErrorCode } from "../utils/ErrorCode";
 import { redis } from "../config/config";
-import { email } from "zod";
 
 interface LoginAndRegisterData {
   username: string;
@@ -209,9 +208,6 @@ const setPasswordService = async ({
       "Invalid email/username or password",
     );
   }
-  // if (user.password) {
-  //   throw new ApiError(HttpStatus.Conflict, "Password already set");
-  // }
   if (!user.otp || !user.otpExpiry) {
     throw new ApiError(
       HttpStatus.BadRequest,
@@ -224,6 +220,28 @@ const setPasswordService = async ({
       HttpStatus.BadRequest,
       "OTP expired. Please try again.",
       { code: ErrorCode.OTP_EXPIRED },
+    );
+  }
+  const otpPurpose = await redis.get(`otpPurpose:${user._id}`);
+  if (otpPurpose !== "edit-password" && otpPurpose !== "set-password") {
+    //edit password check is here cuz the forget password also uses this service
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      otpPurpose
+        ? `This OTP was requested for "${otpPurpose}", not a password setup. Please request a new one.`
+        : "No OTP found. Please request a new one.",
+      { code: ErrorCode.OTP_NOT_FOUND },
+    );
+  }
+
+  if (otpPurpose === "set-password" && user.password) {
+    throw new ApiError(HttpStatus.Conflict, "Password already set");
+  }
+
+  if (user.password && (await user.isPasswordCorrect(password))) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      "New password must be different from the current password",
     );
   }
   const isVerified = await verifyOtp(otp, user.otp);
@@ -240,6 +258,7 @@ const setPasswordService = async ({
     user.authProviders?.push("local");
   }
   await user.save();
+  await redis.del(`otpPurpose:${user._id}`);
   const { refreshToken, accessToken } = await user.generateAuthTokens();
   return { accessToken, refreshToken, user };
 };
@@ -255,6 +274,10 @@ const verifyEmailService = async ({
       "Invalid email/username or password",
     );
   }
+
+  if (user.isEmailVerified) {
+    throw new ApiError(HttpStatus.Conflict, "Email already verified");
+  }
   if (!user.otp || !user.otpExpiry) {
     throw new ApiError(
       HttpStatus.BadRequest,
@@ -269,6 +292,17 @@ const verifyEmailService = async ({
       { code: ErrorCode.OTP_EXPIRED },
     );
   }
+
+  const otpPurpose = await redis.get(`otpPurpose:${user._id}`);
+  if (otpPurpose !== "verify-email") {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      otpPurpose
+        ? `This OTP was requested for "${otpPurpose}", not for email verification. Please request a new one.`
+        : "No OTP found. Please request a new one.",
+      { code: ErrorCode.OTP_NOT_FOUND },
+    );
+  }
   const isVerified = await verifyOtp(otp, user.otp);
   if (!isVerified) {
     throw new ApiError(HttpStatus.BadRequest, "Invalid Otp. Please Try again.");
@@ -277,6 +311,7 @@ const verifyEmailService = async ({
   user.otp = undefined;
   user.otpExpiry = undefined;
   await user.save();
+  await redis.del(`otpPurpose:${user._id}`);
 };
 
 const refreshAccessTokenService = async (
@@ -328,6 +363,14 @@ const changePasswordService = async ({
       { code: ErrorCode.OTP_NOT_FOUND },
     );
   }
+
+  if (!user.password) {
+    throw new ApiError(
+      HttpStatus.Forbidden,
+      `This account was registered with google. Please log in using google or set a password to enable password login.`,
+      { code: ErrorCode.GOOGLE_ACCOUNT },
+    );
+  }
   if (user.otpExpiry < new Date()) {
     throw new ApiError(
       HttpStatus.BadRequest,
@@ -335,6 +378,26 @@ const changePasswordService = async ({
       {
         code: ErrorCode.OTP_EXPIRED,
       },
+    );
+  }
+  const otpPurpose = await redis.get(`otpPurpose:${user._id}`);
+  if (otpPurpose !== "edit-password") {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      otpPurpose
+        ? `This OTP was requested for "${otpPurpose}", not a password change. Please request a new one.`
+        : "No OTP found. Please request a new one.",
+      { code: ErrorCode.OTP_NOT_FOUND },
+    );
+  }
+  // Same-password no-op guard: comparing the new password against the stored
+  // hash directly lets the backend detect "new password == current password"
+  // without depending on the client to send the current password. Runs before
+  // the OTP is consumed, so a corrected attempt can reuse the same OTP.
+  if (await user.isPasswordCorrect(newPassword)) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      "New password must be different from the current password",
     );
   }
   const isVerified = await verifyOtp(otp, user.otp);
@@ -347,6 +410,7 @@ const changePasswordService = async ({
   user.otp = undefined;
   user.otpExpiry = undefined;
   await user.save();
+  await redis.del(`otpPurpose:${user._id}`);
 
   const { accessToken, refreshToken } = await user.generateAuthTokens();
   return { accessToken, refreshToken, user };
@@ -418,6 +482,16 @@ const changeEmailService = async ({
       },
     );
   }
+  const otpPurpose = await redis.get(`otpPurpose:${user._id}`);
+  if (otpPurpose !== "change-email") {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      otpPurpose
+        ? `This OTP was requested for "${otpPurpose}", not an email change. Please request a new one.`
+        : "No OTP found. Please request a new one.",
+      { code: ErrorCode.OTP_NOT_FOUND },
+    );
+  }
   const isVerified = await verifyOtp(otp, user.otp);
   if (!isVerified) {
     throw new ApiError(HttpStatus.BadRequest, "Invalid OTP. Please try again.");
@@ -441,6 +515,11 @@ const changeEmailService = async ({
   user.otp = undefined;
   user.otpExpiry = undefined;
   await user.save();
+  // Commit hygiene: the pending change is consumed, so both Redis bindings
+  // go — the purpose tag and the pending-email pointer (which otherwise
+  // dangles until its 10-minute TTL).
+  await redis.del(`otpPurpose:${user._id}`);
+  await redis.del(`email:${user._id}`);
 
   const { accessToken, refreshToken } = await user.generateAuthTokens();
   return { accessToken, refreshToken, user };

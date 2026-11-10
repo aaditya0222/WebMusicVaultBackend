@@ -7,8 +7,15 @@ const envSchema = z.object({
   MONGODB_URI: z.url(),
   REDIS_URI: z.url(),
   NODE_ENV: z.enum(["development", "production"]),
-  ACCESS_TOKEN_SECRET: z.string().min(1, "Access token secret is required"),
-  REFRESH_TOKEN_SECRET: z.string().min(1, "Refresh token secret is required"),
+  ACCESS_TOKEN_SECRET: z
+    .string()
+    .min(32, "Access token secret must be at least 32 characters (entropy)")
+    .refine((s) => !/^(password|secret|changeme|123)/i.test(s.trim()), {
+      message: "Access token secret looks like a placeholder",
+    }),
+  REFRESH_TOKEN_SECRET: z
+    .string()
+    .min(32, "Refresh token secret must be at least 32 characters (entropy)"),
   ACCESS_TOKEN_EXPIRY: z
     .string()
     .regex(
@@ -58,7 +65,16 @@ const envSchema = z.object({
   COMPANY_EMAIL: z.string().nonempty("Company email is required"),
 });
 
-const parsedEnv = envSchema.safeParse(process.env);
+// ACCESS and REFRESH secrets must differ: if they're equal, jwt.verify on the
+// refresh endpoint accepts a valid ACCESS token as a refresh token, which
+// silently defeats logout and rotation-based revocation (the "revoked"
+// session keeps minting new ones).
+const parsedEnv = envSchema
+  .refine(
+    (d) => d.ACCESS_TOKEN_SECRET !== d.REFRESH_TOKEN_SECRET,
+    "ACCESS_TOKEN_SECRET and REFRESH_TOKEN_SECRET must be different",
+  )
+  .safeParse(process.env);
 
 if (!parsedEnv.success) {
   console.error(

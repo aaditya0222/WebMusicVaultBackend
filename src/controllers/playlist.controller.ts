@@ -195,8 +195,17 @@ const addSongs = asyncHandler(async (req, res) => {
   };
   const skippedSongs: skippedSongT[] = [];
 
+  // Batch existence check: one query for the whole request instead of a
+  // sequential findById per id (DoS vector: was 1 query per array element).
+  // Map-back preserves the per-request order of the responses below.
+  const songDocs = await Song.find(
+    { _id: { $in: songIds } },
+    { title: 1 },
+  );
+  const songById = new Map(songDocs.map((song) => [song._id.toString(), song]));
+
   for (const songId of songIds) {
-    const song = await Song.findById(songId);
+    const song = songById.get(songId.toString());
     if (!song) {
       skippedSongs.push({
         id: songId,
@@ -257,13 +266,15 @@ const removeSongs = asyncHandler(async (req, res) => {
     await playlist.save();
   }
 
-  res.status(HttpStatus.OK).json(
-    new ApiResponse(
-      HttpStatus.OK,
-      "Successfully removed song from the playlist",
-      { playlist, removed },
-    ),
-  );
+  res
+    .status(HttpStatus.OK)
+    .json(
+      new ApiResponse(
+        HttpStatus.OK,
+        "Successfully removed song from the playlist",
+        { playlist, removed },
+      ),
+    );
 });
 const updatePlaylist = asyncHandler(async (req, res) => {
   const { playlistId } = req.params;

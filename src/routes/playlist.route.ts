@@ -7,6 +7,7 @@ import {
 import {
   addSongs,
   createPlaylist,
+  getMoreDefaultPlaylists,
   getPlaylistSongs,
   getPlaylists,
   removeSongs,
@@ -19,22 +20,41 @@ import {
   getPlaylistSongsSchema,
   updatePlaylistSchema,
 } from "../schemas/playlist.schema";
+import { rateLimiter } from "../middlewares/ratelimiter.middleware";
 
 const router = Router();
 
 router.get(
   "/:playlistId",
+  rateLimiter({ max: 30, windowMs: 60 * 1000 }),
   authMiddleware,
   validate(getPlaylistSongsSchema),
   getPlaylistSongs,
 );
 router
   .route("/")
-  .get(authMiddlewareNotStrict, getPlaylists)
-  .post(authMiddleware, validate(createPlaylistSchema), createPlaylist);
+  .get(
+    rateLimiter({ max: 30, windowMs: 60 * 1000 }),
+    authMiddlewareNotStrict,
+    getPlaylists,
+  )
+  .post(
+    rateLimiter({ max: 10, windowMs: 60 * 1000 }),
+    authMiddleware,
+    validate(createPlaylistSchema),
+    createPlaylist,
+  );
+
+router.get(
+  "/more",
+  rateLimiter({ max: 30, windowMs: 60 * 1000 }),
+  authMiddlewareNotStrict,
+  getMoreDefaultPlaylists,
+);
 
 router.patch(
   "/:playlistId/add",
+  rateLimiter({ max: 20, windowMs: 60 * 1000 }),
   authMiddleware,
   validate(modifyPlaylistSongSchema),
   addSongs,
@@ -42,6 +62,7 @@ router.patch(
 
 router.patch(
   "/:playlistId/remove",
+  rateLimiter({ max: 20, windowMs: 60 * 1000 }),
   authMiddleware,
   validate(removePlaylistSongSchema),
   removeSongs,
@@ -49,6 +70,7 @@ router.patch(
 
 router.put(
   "/:playlistId",
+  rateLimiter({ max: 10, windowMs: 60 * 1000 }),
   authMiddleware,
   validate(updatePlaylistSchema),
   updatePlaylist,

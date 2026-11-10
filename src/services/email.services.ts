@@ -128,9 +128,45 @@ const EMAIL_STYLES = {
 };
 
 //*EMAIL TEMPLATES GENERATED USING CLAUDE
+
+// Per-purpose copy for the OTP email: same layout/expiry/security-warn for all
+// purposes, only the subject / heading / intro sentence change so the email
+// always says what the code is actually FOR.
+type OtpPurpose = "verify-email" | "set-password" | "edit-password" | "change-email";
+
+const OTP_PURPOSE_COPY: Record<
+  OtpPurpose,
+  { subject: string; heading: string; intro: string }
+> = {
+  "verify-email": {
+    subject: "Your WebMusicVault Verification Code",
+    heading: "Verify Your Account",
+    intro:
+      "We received a request to verify your email address. Use the code below to complete your verification:",
+  },
+  "change-email": {
+    subject: "Confirm Your New Email Address",
+    heading: "Confirm New Email",
+    intro:
+      "We received a request to change your account email. This code proves you own the new address — enter it to apply the change:",
+  },
+  "edit-password": {
+    subject: "Confirm Your Password Change",
+    heading: "Change Your Password",
+    intro:
+      "We received a request to change your account password. Enter the code below to confirm the change:",
+  },
+  "set-password": {
+    subject: "Set a Password for WebMusicVault",
+    heading: "Set Your Password",
+    intro:
+      "A request was made to enable password login on your account. Enter the code below to set up your password:",
+  },
+};
+
 // OTP Email Template
-export const generateOtpEmail = (otp: string) => {
-  const subject = "Your WebMusicVault Verification Code";
+export const generateOtpEmail = (otp: string, purpose: OtpPurpose) => {
+  const { subject, heading, intro } = OTP_PURPOSE_COPY[purpose];
 
   const html = `
     <!DOCTYPE html>
@@ -147,7 +183,7 @@ export const generateOtpEmail = (otp: string) => {
             </div>
             
             <h1 style="${EMAIL_STYLES.heading}">
-              Verify Your Account
+              ${heading}
             </h1>
             
             <p style="${EMAIL_STYLES.text}">
@@ -155,7 +191,7 @@ export const generateOtpEmail = (otp: string) => {
             </p>
             
             <p style="${EMAIL_STYLES.text}">
-              We received a request to verify your email address. Use the code below to complete your verification:
+              ${intro}
             </p>
             
             <div style="${EMAIL_STYLES.otpBox}">

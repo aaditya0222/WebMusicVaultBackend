@@ -192,6 +192,15 @@ const deleteSongService = async (
       { $pull: { pinnedSongs: songId } },
     ),
     deleteFile({ publicId: song.publicId, resource_type: "video" }),
+
+    ...(song.coverImagePublicId
+      ? [
+          deleteFile({
+            publicId: song.coverImagePublicId,
+            resource_type: "image",
+          }),
+        ]
+      : []),
   ]);
 };
 

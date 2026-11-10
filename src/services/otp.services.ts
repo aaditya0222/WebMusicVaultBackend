@@ -92,17 +92,25 @@ const sendOtpService = async ({
   if (purpose === "change-email") {
     await redis.set(`email:${user._id}`, email, "EX", 600);
   }
+
+  await redis.set(`otpPurpose:${user._id}`, purpose, "EX", 600);
   await user.save();
 
-  const { subject, html } = generateOtpEmail(otp);
+  const { subject, html } = generateOtpEmail(otp, purpose);
   try {
     await sendEmail({ to: email, subject, html });
   } catch (err) {
     // Roll back the saved OTP + throttle so a failed send does not
-    // leave the user blocked from retrying for a full minute.
+    // leave the user blocked from retrying for a full minute. The Redis
+    // bindings written alongside the OTP go too — a purpose/pending-email
+    // entry whose OTP never landed is just dangling state.
     user.otp = undefined;
     user.otpExpiry = undefined;
     await user.save();
+    await redis.del(`otpPurpose:${user._id}`);
+    if (purpose === "change-email") {
+      await redis.del(`email:${user._id}`);
+    }
     throw new ApiError(
       HttpStatus.InternalServerError,
       "Failed to send OTP email",

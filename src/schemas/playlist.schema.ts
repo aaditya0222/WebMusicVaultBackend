@@ -34,7 +34,7 @@ const modifyPlaylistSongSchema = z.object({
     playlistId: objectId,
   }),
   body: z.object({
-    songIds: z.array(objectId),
+    songIds: z.array(objectId).max(50),
   }),
 });
 const removePlaylistSongSchema = z.object({
@@ -42,7 +42,7 @@ const removePlaylistSongSchema = z.object({
     playlistId: objectId,
   }),
   body: z.object({
-    songIds: z.array(objectId),
+    songIds: z.array(objectId).max(50),
   }),
 });
 const getPlaylistSongsSchema = z.object({
