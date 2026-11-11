@@ -27,6 +27,13 @@ import { rateLimiter } from "../middlewares/ratelimiter.middleware";
 const router = Router();
 
 router.get(
+  "/more",
+  rateLimiter({ max: 30, windowMs: 60 * 1000 }),
+  authMiddlewareNotStrict,
+  getMoreDefaultPlaylists,
+);
+
+router.get(
   "/:playlistId/ids",
   rateLimiter({ max: 30, windowMs: 60 * 1000 }),
   authMiddleware,
@@ -53,13 +60,6 @@ router
     validate(createPlaylistSchema),
     createPlaylist,
   );
-
-router.get(
-  "/more",
-  rateLimiter({ max: 30, windowMs: 60 * 1000 }),
-  authMiddlewareNotStrict,
-  getMoreDefaultPlaylists,
-);
 
 router.patch(
   "/:playlistId/add",

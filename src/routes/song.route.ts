@@ -79,7 +79,7 @@ router.delete(
 router.post(
   "/by-ids",
   rateLimiter({ max: 30, windowMs: 60 * 1000 }),
-  authMiddleware,
+  authMiddlewareNotStrict,
   validate(getSongsByIdsSchema),
   getSongsByIds,
 );
