@@ -129,6 +129,17 @@ const EMAIL_STYLES = {
 
 //*EMAIL TEMPLATES GENERATED USING CLAUDE
 
+// Escape user-provided strings before embedding them in HTML templates —
+// a username like "<b>x</b>" or "<script>…" must render as literal text
+// in the email, never as markup.
+const escapeHtml = (unsafe: string): string =>
+  unsafe
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
 // Per-purpose copy for the OTP email: same layout/expiry/security-warn for all
 // purposes, only the subject / heading / intro sentence change so the email
 // always says what the code is actually FOR.
@@ -245,7 +256,7 @@ export const generateWelcomeEmail = (username: string) => {
             </div>
             
             <h1 style="${EMAIL_STYLES.heading}">
-              Welcome Aboard, ${username}! 🎉
+              Welcome Aboard, ${escapeHtml(username)}! 🎉
             </h1>
             
             <p style="${EMAIL_STYLES.text}">

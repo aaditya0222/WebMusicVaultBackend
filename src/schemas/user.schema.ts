@@ -2,7 +2,7 @@ import { z } from "zod";
 const username = z
   .string()
   .trim()
-  .min(2, "Username must be at least 2 characters")
+  .min(3, "Username must be at least 3 characters")
   .max(30, "Username must be less than or equal to 30 characters")
   .regex(
     /^[A-Za-z0-9._]+$/,

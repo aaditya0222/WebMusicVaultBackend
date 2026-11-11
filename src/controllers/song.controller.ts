@@ -13,6 +13,8 @@ import {
   getSongByIdService,
   pinSongService,
   getPinnedSongsService,
+  getSongsByIdsService,
+  getAllSongIdsService,
 } from "../services/song.services";
 import {
   getSongsSchema,
@@ -190,6 +192,29 @@ const setPinSong = (pin: boolean) => {
   });
 };
 
+const getSongsByIds = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const { songIds } = req.body as { songIds: string[] };
+    const songs = await getSongsByIdsService(songIds, req.user?._id);
+    res
+      .status(HttpStatus.OK)
+      .json(
+        new ApiResponse(HttpStatus.OK, "Songs fetched successfully", { songs }),
+      );
+  },
+);
+
+const getAllSongIds = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const songIds = await getAllSongIdsService();
+    res.status(HttpStatus.OK).json(
+      new ApiResponse(HttpStatus.OK, "Song ids fetched successfully", {
+        songIds,
+      }),
+    );
+  },
+);
+
 export {
   uploadSong,
   getSongById,
@@ -197,6 +222,8 @@ export {
   getRandomSong,
   updateRequiredFieldsOfSong,
   getSongsOrSearchSongs,
+  getSongsByIds,
+  getAllSongIds,
   setPinSong,
   getPinnedSongs,
 };

@@ -26,7 +26,7 @@ const uploadSongSchema = z.object({
 });
 
 const basePaginationSchema = z.object({
-  limit: z.coerce.number().min(1).max(25).default(20),
+  limit: z.coerce.number().int("Limit must be a whole number").min(1).max(25).default(20),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
   sortBy: z
     .enum(["relevance", "createdAt", "title", "duration", "playCount"])
@@ -45,7 +45,7 @@ const searchFieldsSchema = z.object({
 });
 
 const countParamSchema = z.object({
-  params: z.object({ count: z.coerce.number().min(1).max(25).default(10) }),
+  params: z.object({ count: z.coerce.number().int("Count must be a whole number").min(1).max(25).default(10) }),
 });
 
 const cursorPreprocess = (input: unknown) => {
@@ -71,6 +71,12 @@ const searchSongsSchema = z.preprocess(
 
 const idParamSchema = z.object({
   params: z.object({ id: mongoId }),
+});
+
+const getSongsByIdsSchema = z.object({
+  body: z.object({
+    songIds: z.array(mongoId).min(1).max(25),
+  }),
 });
 const fileSchema = z.custom<Express.Multer.File>();
 const songFilesSchema = z.object({
@@ -121,6 +127,7 @@ export {
   parsedSongsQuery,
   countParamSchema,
   singleCoverImageSchema,
+  getSongsByIdsSchema,
   // getRandomSongSchema,
   // getRandomSongRequest,
 };

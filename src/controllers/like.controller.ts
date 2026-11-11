@@ -6,7 +6,9 @@ import { HttpStatus } from "../utils/HttpStatus";
 import ApiResponse from "../utils/ApiResponse";
 import ApiError from "../utils/ApiError";
 import { getSongsUrl } from "../config/cloudinary";
+import { ErrorCode } from "../utils/ErrorCode";
 import { Types } from "mongoose";
+import { MongoServerError } from "mongodb";
 import { env } from "../config/env";
 
 const toggleSongLike = asyncHandler(async (req: Request, res: Response) => {
@@ -34,7 +36,23 @@ const toggleSongLike = asyncHandler(async (req: Request, res: Response) => {
     return;
   }
 
-  await Like.create(likeData);
+  // Double-tap race: both requests can pass the findOneAndDelete miss above
+  // before either's insert lands, and the unique index stops the second with
+  // E11000. That is NOT a failure — the desired end-state ("song is liked")
+  // already holds — so we signal it as a structured duplicate the frontend
+  // silently accepts, instead of a fake error or a fabricated success.
+  try {
+    await Like.create(likeData);
+  } catch (error) {
+    if (error instanceof MongoServerError && error.code === 11000) {
+      throw new ApiError(
+        HttpStatus.Conflict,
+        "Song already liked",
+        { code: ErrorCode.DUPLICATE_REQUEST },
+      );
+    }
+    throw error;
+  }
 
   res
     .status(200)
@@ -182,4 +200,39 @@ const getLikedSongs = asyncHandler(async (req: Request, res: Response) => {
     );
 });
 
-export { toggleSongLike, getLikedSongs };
+const getLikedSongIds = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const { userId } = req.params;
+    const currentUserId = req.user?.id ? new Types.ObjectId(req.user.id) : null;
+    const ownerId = new Types.ObjectId(env.OWNER_MONGOOSE_ID);
+    const targetUserId = new Types.ObjectId(userId);
+
+    if (
+      (!currentUserId || !targetUserId.equals(currentUserId)) &&
+      !targetUserId.equals(ownerId)
+    ) {
+      throw new ApiError(
+        HttpStatus.Unauthorized,
+        "Not authorized to view this user's liked songs",
+      );
+    }
+
+    const likes = await Like.find({
+      likedBy: targetUserId,
+      song: { $exists: true },
+    })
+      .sort({ createdAt: -1 })
+      .select("song")
+      .lean();
+
+    const songIds = likes.map((like) => like.song!.toString());
+
+    res.status(HttpStatus.OK).json(
+      new ApiResponse(HttpStatus.OK, "Liked song ids fetched successfully", {
+        songIds,
+      }),
+    );
+  },
+);
+
+export { toggleSongLike, getLikedSongs, getLikedSongIds };

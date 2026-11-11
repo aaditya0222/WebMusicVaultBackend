@@ -220,9 +220,9 @@ const sendOtp = asyncHandler(
     res.status(HttpStatus.OK).json(
       new ApiResponse(
         HttpStatus.OK,
-        "Successfully send the otp to your email",
+        "If an account exists, an OTP has been sent to its email",
         {
-          sentTo,
+          sentTo: sentTo ?? null,
         },
       ),
     );

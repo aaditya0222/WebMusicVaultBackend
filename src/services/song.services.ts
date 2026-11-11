@@ -95,6 +95,16 @@ const uploadSongService = async (
   let songUploadResult: UploadApiResponse | undefined;
   let coverUploadResult: UploadApiResponse | undefined;
 
+  if (
+    files.coverImage &&
+    files.coverImage.size > env.MAX_COVER_IMAGE_FILE_SIZE
+  ) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      "Cover image file size exceeds the permitted limit",
+    );
+  }
+
   try {
     songUploadResult = await uploadFile({
       buffer: files.song.buffer,
@@ -106,12 +116,6 @@ const uploadSongService = async (
       throw new Error("There was a problem while uploading song");
     }
     if (files.coverImage) {
-      if (files.coverImage.size > env.MAX_COVER_IMAGE_FILE_SIZE) {
-        throw new ApiError(
-          HttpStatus.BadRequest,
-          "Cover image file size exceeds the permitted limit",
-        );
-      }
       coverUploadResult = await uploadFile({
         buffer: files.coverImage.buffer,
         folder: "coverImages",
@@ -139,21 +143,34 @@ const uploadSongService = async (
 
     return { song };
   } catch (error) {
-    if (env.NODE_ENV === "development") console.error(error);
+    const cleanUp = async (
+      publicId: string | undefined,
+      resource_type: "image" | "video",
+    ) => {
+      if (!publicId) return;
+      try {
+        await deleteFile({ publicId, resource_type });
+      } catch (cleanupError) {
+        console.error(
+          "Upload cleanup failed (orphaned Cloudinary asset) — original error kept:",
+          cleanupError,
+          { publicId },
+        );
+      }
+    };
+    await cleanUp(songUploadResult?.public_id, "video");
+    await cleanUp(coverUploadResult?.public_id, "image");
 
-    // Cleanup whatever got uploaded before the failure
-    if (songUploadResult?.public_id) {
-      await deleteFile({
-        publicId: songUploadResult.public_id,
-        resource_type: "video",
-      });
-    }
-    if (coverUploadResult?.public_id) {
-      await deleteFile({
-        publicId: coverUploadResult.public_id,
-        resource_type: "image",
-      });
-    }
+    // Always log server-side: prod users got silence before, making upload
+    // failures undebuggable. The error RESPONSE stays sanitized downstream.
+    console.error(
+      "Song upload failed:",
+      error instanceof Error ? error.stack : error,
+    );
+
+    // An ApiError we threw deliberately (cover size, conflict, …) carries
+    // its own status — re-throw as-is instead of flattening to 500.
+    if (error instanceof ApiError) throw error;
 
     if (error instanceof MongoServerError && error.code === 11000) {
       throw new ApiError(HttpStatus.Conflict, "Song already exists");
@@ -221,6 +238,25 @@ const createCursorQuery = ({
       sortBy === "createdAt" && typeof cursor.value === "string"
         ? new Date(cursor.value)
         : cursor.value;
+
+    // The conversion above must never produce an Invalid Date — Mongo's
+    // driver throws on it. Shape was already zod-checked; a STRING that
+    // passes shape but isn't date-parsable is what lands here, so give the
+    // poker a clean 400 instead of an unhandled 500.
+    // JS Date GOTCHA — why this checks getTime() instead of relying on the
+    // ternary: `new Date("zzz")` does NOT throw and does NOT return null.
+    // It "succeeds", wrapping NaN in a live Date object (Invalid Date).
+    // cursorValue therefore always LOOKS like a valid Date after conversion;
+    // the only honest read-back is getTime() === NaN, checked here — one
+    // line before the value would otherwise escape and blow up later inside
+    // the Mongo driver (that driver-side throw = the unhandled 500).
+    if (
+      sortBy === "createdAt" &&
+      cursorValue instanceof Date &&
+      Number.isNaN(cursorValue.getTime())
+    ) {
+      throw new ApiError(HttpStatus.BadRequest, "Invalid cursor value");
+    }
 
     if (sortOrder === "asc") {
       return sortBy === "title"
@@ -503,6 +539,10 @@ const getSongsOrSearchSongsService = async ({
   let hasMoreSongs = false;
   let nextCursor: cursorT;
   const isSearch = !!query;
+
+  if (!isSearch && sortBy === "relevance") {
+    sortBy = "createdAt";
+  }
   const cursorQuery = createCursorQuery({ sortBy, sortOrder, cursor });
   const sort: Record<string, 1 | -1> = {
     //$sort requires 1 or -1 not the SortOrder type;
@@ -802,6 +842,31 @@ const getPinnedSongsService = async (
 
   return getSongsUrl(orderedPinnedSongs);
 };
+
+const getSongsByIdsService = async (
+  songIds: string[],
+  userId?: Types.ObjectId,
+): Promise<SongI[]> => {
+  const likePipeline = userId ? getLikePipeline(userId) : [];
+  const ownerPipeline = getOwnerPipeline();
+
+  const songsById = await Song.aggregate([
+    { $match: { _id: { $in: songIds.map((id) => new Types.ObjectId(id)) } } },
+    ...likePipeline,
+    ...ownerPipeline,
+  ]);
+
+  const orderedSongs = songIds
+    .map((id) => songsById.find((song) => song._id.toString() === id))
+    .filter((song): song is SongI => song !== undefined);
+
+  return getSongsUrl(orderedSongs);
+};
+
+const getAllSongIdsService = async (): Promise<string[]> => {
+  const docs = await Song.find({}, { _id: 1 }).sort({ createdAt: -1 }).lean();
+  return docs.map((doc) => doc._id.toString());
+};
 export {
   uploadSongService,
   getSongsOrSearchSongsService,
@@ -812,4 +877,6 @@ export {
   uploadLimiter,
   pinSongService,
   getPinnedSongsService,
+  getSongsByIdsService,
+  getAllSongIdsService,
 };

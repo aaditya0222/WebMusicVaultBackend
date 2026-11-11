@@ -1,8 +1,19 @@
 import { Router } from "express";
-import { toggleSongLike, getLikedSongs } from "../controllers/like.controller";
+import {
+  toggleSongLike,
+  getLikedSongs,
+  getLikedSongIds,
+} from "../controllers/like.controller";
 import { validate } from "../middlewares/validate.middleware";
-import { likeSongSchema, getLikedSongsSchema } from "../schemas/like.schema";
-import { authMiddleware, authMiddlewareNotStrict } from "../middlewares/auth.middleware";
+import {
+  likeSongSchema,
+  getLikedSongsSchema,
+  getLikedSongIdsSchema,
+} from "../schemas/like.schema";
+import {
+  authMiddleware,
+  authMiddlewareNotStrict,
+} from "../middlewares/auth.middleware";
 import { rateLimiter } from "../middlewares/ratelimiter.middleware";
 
 const router = Router();
@@ -13,6 +24,14 @@ router.post(
   authMiddleware,
   validate(likeSongSchema),
   toggleSongLike,
+);
+
+router.get(
+  "/:userId/ids",
+  rateLimiter({ max: 30, windowMs: 60 * 1000 }),
+  authMiddlewareNotStrict,
+  validate(getLikedSongIdsSchema),
+  getLikedSongIds,
 );
 
 router.get(

@@ -145,6 +145,13 @@ const registerService = async ({
     user: userDetailsToSend,
   };
 };
+// "No such user" must cost the same bcrypt work as a wrong password, or
+// response LATENCY is a user-existence oracle. This is a ONE-TIME static
+// hash of an unreachable pseudo-password — compare() burns the full cost,
+// always returns false, and can never match any real password.
+const DUMMY_BCRYPT_HASH =
+  "$2b$10$8xxVd70bdmqD6hE1Kv2FveUUuURYkcFuQqiUTpRijAMsd0Vnyd8bG";
+
 const loginService = async ({
   identifier,
   password,
@@ -158,12 +165,16 @@ const loginService = async ({
   });
 
   if (!user) {
+    // Timing equalizer (#21): a wrong password burns ~100ms of bcrypt work,
+    // while "no such user" used to fail instantly — so response SPEED was a
+    // user-existence oracle. Burn the same bcrypt cost against a dummy hash
+    // no account will ever match, THEN answer with the identical error.
+    await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
     throw new ApiError(
       HttpStatus.Unauthorized,
       "Invalid email/username or password",
     );
   }
-
   if (!user.authProviders.includes("local") && user.password == undefined) {
     throw new ApiError(
       HttpStatus.Forbidden,

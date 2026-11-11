@@ -8,6 +8,7 @@ import {
   addSongs,
   createPlaylist,
   getMoreDefaultPlaylists,
+  getPlaylistIds,
   getPlaylistSongs,
   getPlaylists,
   removeSongs,
@@ -18,12 +19,20 @@ import {
   modifyPlaylistSongSchema,
   removePlaylistSongSchema,
   getPlaylistSongsSchema,
+  getPlaylistIdsSchema,
   updatePlaylistSchema,
 } from "../schemas/playlist.schema";
 import { rateLimiter } from "../middlewares/ratelimiter.middleware";
 
 const router = Router();
 
+router.get(
+  "/:playlistId/ids",
+  rateLimiter({ max: 30, windowMs: 60 * 1000 }),
+  authMiddleware,
+  validate(getPlaylistIdsSchema),
+  getPlaylistIds,
+);
 router.get(
   "/:playlistId",
   rateLimiter({ max: 30, windowMs: 60 * 1000 }),

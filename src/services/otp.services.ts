@@ -18,15 +18,16 @@ const sendOtpService = async ({
   identifier,
   purpose,
   email,
-}: SendOtpService): Promise<string> => {
+}: SendOtpService): Promise<string | null> => {
   const user = await User.findOne({
     $or: [{ email: identifier }, { username: identifier }],
   });
+  // Enumeration guard (#20): existence is NOT revealed. A missing account
+  // behaves exactly like a hit from the caller's perspective — the ROUTE
+  // responds with the same success + generic message and `sentTo: null`;
+  // no email is sent to anyone, nothing about the user state leaks.
   if (!user) {
-    throw new ApiError(
-      HttpStatus.NotFound,
-      `User with this credentials doesn't exist`,
-    );
+    return null;
   }
   if (purpose === "set-password" && user.password) {
     throw new ApiError(HttpStatus.Conflict, "Password already set");

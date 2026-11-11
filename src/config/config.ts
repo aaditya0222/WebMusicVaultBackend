@@ -20,4 +20,11 @@ const connectDb = async (): Promise<void> => {
   }
 };
 
+// One-shot teardown of EVERY connection pool this module owns. Matched pair
+// with connectDb — used by server.ts's graceful shutdown. allSettled: one
+// pool refusing to close must not block the other (or the exit).
+export const closeConnections = async (): Promise<void> => {
+  await Promise.allSettled([mongoose.connection.close(), redis.quit()]);
+};
+
 export default connectDb;

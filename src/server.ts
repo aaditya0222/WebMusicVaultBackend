@@ -1,13 +1,18 @@
 import app from "./app";
 import connectDb from "./config/config";
+import gracefulShutdown from "./config/shutdown";
 import { env } from "./config/env";
 import "./config/passport";
 import { extractMetaData } from "./scripts/extractMetadataAndUploadToDb";
+
 const startServer = async (): Promise<void> => {
   try {
     await connectDb();
-    app.listen(env.PORT);
-    console.log("Successfully Started Server on port ", env.PORT);
+    const server = app.listen(env.PORT, () =>
+      console.log("Successfully started server on port ", env.PORT),
+    );
+    gracefulShutdown(server);
+
     // await extractMetaData();
   } catch (error) {
     if (error instanceof Error) {

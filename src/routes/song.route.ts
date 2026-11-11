@@ -9,6 +9,8 @@ import {
   getRandomSong,
   updateRequiredFieldsOfSong,
   getSongsOrSearchSongs,
+  getSongsByIds,
+  getAllSongIds,
   getPinnedSongs,
   setPinSong,
 } from "../controllers/song.controller";
@@ -16,6 +18,7 @@ import {
   idParamSchema,
   updateSongSchema,
   uploadSongSchema,
+  getSongsByIdsSchema,
 } from "../schemas/song.schema";
 import { validate } from "../middlewares/validate.middleware";
 import {
@@ -73,6 +76,21 @@ router.delete(
   authMiddleware,
   setPinSong(false),
 );
+router.post(
+  "/by-ids",
+  rateLimiter({ max: 30, windowMs: 60 * 1000 }),
+  authMiddleware,
+  validate(getSongsByIdsSchema),
+  getSongsByIds,
+);
+
+router.get(
+  "/ids",
+  rateLimiter({ max: 30, windowMs: 60 * 1000 }),
+  authMiddlewareNotStrict,
+  getAllSongIds,
+);
+
 //Get song by id
 router.get(
   "/:id",

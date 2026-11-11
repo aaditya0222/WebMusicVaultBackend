@@ -50,8 +50,19 @@ const getPlaylistSongsSchema = z.object({
     playlistId: objectId,
   }),
   query: z.object({
-    limit: z.coerce.number().min(1).max(25).default(20),
-    cursor: z.string().optional(),
+    limit: z.coerce.number().int("Limit must be a whole number").min(1).max(25).default(20),
+    // Cursor is the last song's _id — must be hex before the controller
+    // casts it into Types.ObjectId (throwing constructor → else 500s).
+    cursor: z
+      .string()
+      .regex(/^[0-9a-fA-F]{24}$/, "Invalid cursor")
+      .optional(),
+  }),
+});
+
+const getPlaylistIdsSchema = z.object({
+  params: z.object({
+    playlistId: objectId,
   }),
 });
 
@@ -73,6 +84,7 @@ export {
   modifyPlaylistSongSchema,
   removePlaylistSongSchema,
   getPlaylistSongsSchema,
+  getPlaylistIdsSchema,
   updatePlaylistSchema,
   objectId,
   createPlaylistSchemaType,

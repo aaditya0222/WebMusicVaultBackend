@@ -1,9 +1,11 @@
 import Playlist from "../models/playlist.model";
+import User from "../models/user.model";
 import asyncHandler from "express-async-handler";
 import { Request, Response } from "express";
 import ApiError from "../utils/ApiError";
 import ApiResponse from "../utils/ApiResponse";
 import { PipelineStage, Types } from "mongoose";
+import { MongoServerError } from "mongodb";
 import { HttpStatus } from "../utils/HttpStatus";
 import Song from "../models/song.model";
 import { createPlaylistSchemaType } from "../schemas/playlist.schema";
@@ -28,15 +30,26 @@ const createPlaylist = asyncHandler(
     if (existingPlaylist) {
       throw new ApiError(
         HttpStatus.Conflict,
-        `Playlist with name '${name}' is already exist`,
+        `You already have a playlist named '${name}'`,
       );
     }
-    const playlist = await Playlist.create({
-      name,
-      status,
-      description,
-      owner: req.user.id,
-    });
+    let playlist;
+    try {
+      playlist = await Playlist.create({
+        name,
+        status,
+        description,
+        owner: req.user.id,
+      });
+    } catch (error) {
+      if (!(error instanceof MongoServerError && error.code === 11000)) {
+        throw error;
+      }
+      throw new ApiError(
+        HttpStatus.Conflict,
+        `You already have a playlist named '${name}'`,
+      );
+    }
     const playlistData = playlist.toObject();
     res.status(HttpStatus.Created).json(
       new ApiResponse(HttpStatus.Created, "Playlist created successfully", {
@@ -184,7 +197,7 @@ const addSongs = asyncHandler(async (req, res) => {
   }
   if (!playlist.owner.equals(req.user._id)) {
     throw new ApiError(
-      HttpStatus.Unauthorized,
+      HttpStatus.Forbidden,
       "This playlist doesn't belongs to current user",
     );
   }
@@ -198,10 +211,7 @@ const addSongs = asyncHandler(async (req, res) => {
   // Batch existence check: one query for the whole request instead of a
   // sequential findById per id (DoS vector: was 1 query per array element).
   // Map-back preserves the per-request order of the responses below.
-  const songDocs = await Song.find(
-    { _id: { $in: songIds } },
-    { title: 1 },
-  );
+  const songDocs = await Song.find({ _id: { $in: songIds } }, { title: 1 });
   const songById = new Map(songDocs.map((song) => [song._id.toString(), song]));
 
   for (const songId of songIds) {
@@ -249,7 +259,7 @@ const removeSongs = asyncHandler(async (req, res) => {
   }
   if (!playlist.owner.equals(req.user._id)) {
     throw new ApiError(
-      HttpStatus.Unauthorized,
+      HttpStatus.Forbidden,
       "This playlist doesn't belongs to current user",
     );
   }
@@ -286,7 +296,7 @@ const updatePlaylist = asyncHandler(async (req, res) => {
   }
   if (!playlist.owner.equals(req.user._id)) {
     throw new ApiError(
-      HttpStatus.Unauthorized,
+      HttpStatus.Forbidden,
       "This playlist doesn't belongs to current user",
     );
   }
@@ -306,7 +316,7 @@ const updatePlaylist = asyncHandler(async (req, res) => {
     if (duplicate) {
       throw new ApiError(
         HttpStatus.Conflict,
-        `Playlist with name '${name}' is already exist`,
+        `You already have a playlist named '${name}'`,
       );
     }
     playlist.name = name;
@@ -458,11 +468,73 @@ const getPlaylistSongs = asyncHandler(async (req, res) => {
     }),
   );
 });
+
+const getPlaylistIds = asyncHandler(async (req, res): Promise<void> => {
+  const { playlistId } = req.params;
+  const userId = req.user.id;
+
+  // IDs only, never hydrated docs: same owner-or-public guard as the
+  // hydrated route so a private playlist's song ids can't be enumerated.
+  const playlist = await Playlist.findOne({
+    _id: playlistId,
+    $or: [{ owner: userId }, { status: "public" }],
+  })
+    .select("songs")
+    .lean();
+
+  if (!playlist) {
+    throw new ApiError(HttpStatus.NotFound, "Invalid Playlist");
+  }
+
+  res.status(HttpStatus.OK).json(
+    new ApiResponse(HttpStatus.OK, "Playlist song ids fetched successfully", {
+      songIds: playlist.songs,
+    }),
+  );
+});
+
+const getMoreDefaultPlaylists = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const playlists = await Playlist.find({
+      owner: new Types.ObjectId(env.OWNER_MONGOOSE_ID),
+      status: "public",
+    })
+      .select(
+        "name description status songs owner createdAt updatedAt isDefault",
+      )
+      .lean();
+
+    // Populate owner username
+    const playlistsWithOwner = await Promise.all(
+      playlists.map(async (p) => {
+        const owner = await User.findById(p.owner).select("username").lean();
+        return {
+          ...p,
+          owner: owner ? { username: owner.username } : { username: "Unknown" },
+          songs: p.songs.length,
+        };
+      }),
+    );
+
+    res
+      .status(HttpStatus.OK)
+      .json(
+        new ApiResponse(
+          HttpStatus.OK,
+          "Owner public playlists fetched successfully",
+          playlistsWithOwner,
+        ),
+      );
+  },
+);
+
 export {
   createPlaylist,
   addSongs,
   removeSongs,
   getPlaylistSongs,
+  getPlaylistIds,
   getPlaylists,
   updatePlaylist,
+  getMoreDefaultPlaylists,
 };
