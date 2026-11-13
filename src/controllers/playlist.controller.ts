@@ -528,6 +528,41 @@ const getMoreDefaultPlaylists = asyncHandler(
   },
 );
 
+const deletePlaylist = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const { playlistId } = req.params;
+
+    const playlist = await Playlist.findById(playlistId);
+    if (!playlist) {
+      throw new ApiError(HttpStatus.NotFound, "Invalid Playlist");
+    }
+    if (!playlist.owner.equals(req.user._id)) {
+      throw new ApiError(
+        HttpStatus.Forbidden,
+        "This playlist doesn't belongs to current user",
+      );
+    }
+    if (playlist.isDefault) {
+      throw new ApiError(
+        HttpStatus.BadRequest,
+        "Default playlists cannot be deleted",
+      );
+    }
+
+    // Songs referenced by the playlist are independent user songs — they
+    // are NOT deleted, the playlist just stops referencing them.
+    await playlist.deleteOne();
+
+    res
+      .status(HttpStatus.OK)
+      .json(
+        new ApiResponse(HttpStatus.OK, "Playlist deleted successfully", {
+          _id: playlistId,
+        }),
+      );
+  },
+);
+
 export {
   createPlaylist,
   addSongs,
@@ -536,5 +571,6 @@ export {
   getPlaylistIds,
   getPlaylists,
   updatePlaylist,
+  deletePlaylist,
   getMoreDefaultPlaylists,
 };

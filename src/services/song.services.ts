@@ -639,27 +639,6 @@ const getSongsOrSearchSongsService = async ({
   return { songs, nextCursor, hasMoreSongs };
 };
 
-const getRandomSongService = async (
-  count: number,
-  userId?: Types.ObjectId,
-): Promise<SongI[] | null> => {
-  const likePipeline = userId ? getLikePipeline(userId) : [];
-
-  const ownerPipeline = getOwnerPipeline();
-
-  const randomSongArray = await Song.aggregate([
-    { $sample: { size: count } },
-    ...likePipeline,
-    ...ownerPipeline,
-  ]);
-
-  if (!randomSongArray.length) {
-    return null;
-  }
-
-  return getSongsUrl(randomSongArray);
-};
-
 const getSongByIdService = async (
   songId: string,
   userId?: Types.ObjectId,
@@ -871,7 +850,6 @@ export {
   uploadSongService,
   getSongsOrSearchSongsService,
   deleteSongService,
-  getRandomSongService,
   updateSongFieldsService,
   getSongByIdService,
   uploadLimiter,

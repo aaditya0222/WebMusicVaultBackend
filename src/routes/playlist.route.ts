@@ -7,6 +7,7 @@ import {
 import {
   addSongs,
   createPlaylist,
+  deletePlaylist,
   getMoreDefaultPlaylists,
   getPlaylistIds,
   getPlaylistSongs,
@@ -21,6 +22,7 @@ import {
   getPlaylistSongsSchema,
   getPlaylistIdsSchema,
   updatePlaylistSchema,
+  deletePlaylistSchema,
 } from "../schemas/playlist.schema";
 import { rateLimiter } from "../middlewares/ratelimiter.middleware";
 
@@ -83,6 +85,14 @@ router.put(
   authMiddleware,
   validate(updatePlaylistSchema),
   updatePlaylist,
+);
+
+router.delete(
+  "/:playlistId",
+  rateLimiter({ max: 10, windowMs: 60 * 1000 }),
+  authMiddleware,
+  validate(deletePlaylistSchema),
+  deletePlaylist,
 );
 
 export default router;

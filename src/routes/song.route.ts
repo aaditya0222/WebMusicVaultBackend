@@ -6,7 +6,6 @@ import {
   uploadSong,
   getSongById,
   deleteSongById,
-  getRandomSong,
   updateRequiredFieldsOfSong,
   getSongsOrSearchSongs,
   getSongsByIds,
@@ -48,13 +47,6 @@ router.get(
   rateLimiter({ max: 60, windowMs: 60 * 1000 }),
   authMiddlewareNotStrict,
   getSongsOrSearchSongs,
-);
-//Get random songs for shuffle play
-router.get(
-  "/random/:count",
-  rateLimiter({ max: 30, windowMs: 60 * 1000 }),
-  authMiddlewareNotStrict,
-  getRandomSong,
 );
 
 //Get pinned songs for the current user

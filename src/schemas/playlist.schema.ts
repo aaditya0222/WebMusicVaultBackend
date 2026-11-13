@@ -77,6 +77,12 @@ const updatePlaylistSchema = z.object({
   }),
 });
 
+const deletePlaylistSchema = z.object({
+  params: z.object({
+    playlistId: objectId,
+  }),
+});
+
 type createPlaylistSchemaType = z.infer<typeof createPlaylistSchema>["body"];
 type updatePlaylistSchemaType = z.infer<typeof updatePlaylistSchema>["body"];
 export {
@@ -86,6 +92,7 @@ export {
   getPlaylistSongsSchema,
   getPlaylistIdsSchema,
   updatePlaylistSchema,
+  deletePlaylistSchema,
   objectId,
   createPlaylistSchemaType,
   updatePlaylistSchemaType,

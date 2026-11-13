@@ -44,10 +44,6 @@ const searchFieldsSchema = z.object({
   query: z.string().trim().min(1).max(50),
 });
 
-const countParamSchema = z.object({
-  params: z.object({ count: z.coerce.number().int("Count must be a whole number").min(1).max(25).default(10) }),
-});
-
 const cursorPreprocess = (input: unknown) => {
   if (!input || typeof input !== "object") {
     return {};
@@ -125,7 +121,6 @@ export {
   updateSongSchema,
   updateSongRequest,
   parsedSongsQuery,
-  countParamSchema,
   singleCoverImageSchema,
   getSongsByIdsSchema,
   // getRandomSongSchema,

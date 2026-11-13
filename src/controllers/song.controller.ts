@@ -9,7 +9,6 @@ import {
   uploadSongService,
   deleteSongService,
   updateSongFieldsService,
-  getRandomSongService,
   getSongByIdService,
   pinSongService,
   getPinnedSongsService,
@@ -23,7 +22,6 @@ import {
   updateSongRequest,
   parsedSongsQuery,
   songFilesSchema,
-  countParamSchema,
   singleCoverImageSchema,
   mongoId,
 } from "../schemas/song.schema";
@@ -96,29 +94,6 @@ const deleteSongById = asyncHandler(
       .json(new ApiResponse(HttpStatus.OK, `song deleted successfully`, null));
   },
 );
-
-const getRandomSong = asyncHandler(async (req: Request, res: Response) => {
-  const {
-    params: { count },
-  } = countParamSchema.parse(req);
-  const userId = req.user?._id;
-  const randomSongs = await getRandomSongService(count, userId);
-  if (!randomSongs) {
-    res
-      .status(HttpStatus.OK)
-      .json(new ApiResponse(HttpStatus.OK, "No songs found", null));
-    return;
-  }
-  res
-    .status(HttpStatus.OK)
-    .json(
-      new ApiResponse(
-        HttpStatus.OK,
-        "Successfully sent a random song",
-        randomSongs,
-      ),
-    );
-});
 
 const updateRequiredFieldsOfSong = asyncHandler(
   async (req: Request, res: Response) => {
@@ -219,7 +194,6 @@ export {
   uploadSong,
   getSongById,
   deleteSongById,
-  getRandomSong,
   updateRequiredFieldsOfSong,
   getSongsOrSearchSongs,
   getSongsByIds,
