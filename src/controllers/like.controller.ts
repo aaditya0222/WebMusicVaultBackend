@@ -79,8 +79,10 @@ const getLikedSongs = asyncHandler(async (req: Request, res: Response) => {
     (!currentUserId || !targetUserId.equals(currentUserId)) &&
     !targetUserId.equals(ownerId)
   ) {
+    // 403, not 401: the session is fine, this user just may not see these
+    // likes. A 401 here would make the client log the visitor out.
     throw new ApiError(
-      HttpStatus.Unauthorized,
+      HttpStatus.Forbidden,
       "Not authorized to view this user's liked songs",
     );
   }
@@ -211,8 +213,9 @@ const getLikedSongIds = asyncHandler(
       (!currentUserId || !targetUserId.equals(currentUserId)) &&
       !targetUserId.equals(ownerId)
     ) {
+      // 403 for the same reason as getLikedSongs above — not a dead session.
       throw new ApiError(
-        HttpStatus.Unauthorized,
+        HttpStatus.Forbidden,
         "Not authorized to view this user's liked songs",
       );
     }

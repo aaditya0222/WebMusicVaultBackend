@@ -438,8 +438,12 @@ const checkPasswordService = async ({
 
   const isCorrect = await user.isPasswordCorrect(currentPassword);
   if (!isCorrect) {
+    // 400, NOT 401: the client's axios interceptor treats any 401 that is
+    // not a token failure as an expired session — it toasts "session
+    // expired" and hard-redirects to /login. A wrong current password is a
+    // form-input failure, so it must stay a normal 400 the modal can show.
     throw new ApiError(
-      HttpStatus.Unauthorized,
+      HttpStatus.BadRequest,
       "Current password is incorrect",
     );
   }
