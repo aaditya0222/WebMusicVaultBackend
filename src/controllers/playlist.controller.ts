@@ -350,7 +350,7 @@ const getPlaylistSongs = asyncHandler(async (req, res) => {
   const { limit, cursor } = req.query;
 
   const parsedLimit = Number(limit) || 10;
-  const userId = new Types.ObjectId(req.user.id);
+  const userId = req.user?.id ? new Types.ObjectId(req.user.id) : null;
 
   const songsData = await Playlist.aggregate([
     {

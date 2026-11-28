@@ -203,7 +203,7 @@ const deleteSongService = async (
   await Promise.all([
     Song.findByIdAndDelete(songId),
     Like.deleteMany({ song: songId }), //delete song's instances from Like model to ensure consistency and transparency between different models of the app.
-    Playlist.updateMany({ song: songId }, { $pull: { songs: songId } }),
+    Playlist.updateMany({}, { $pull: { songs: songId } }),
     User.updateMany(
       { pinnedSongs: songId },
       { $pull: { pinnedSongs: songId } },
