@@ -6,12 +6,14 @@ import { HttpStatus } from "../utils/HttpStatus";
 import { ErrorCode } from "../utils/ErrorCode";
 import User from "../models/user.model";
 import type { JwtPayload } from "jsonwebtoken";
+import { request } from "http";
 
 export const authMiddleware = async (
   req: Request,
   _res: Response,
   next: NextFunction,
   strict: boolean = true,
+  admin_only: boolean = false,
 ) => {
   const accessToken = req.get("authorization")?.split(" ")[1];
 
@@ -33,6 +35,14 @@ export const authMiddleware = async (
     const user = await User.findById(decoded._id);
     if (!user) {
       return next(new ApiError(HttpStatus.Unauthorized, "Invalid token"));
+    }
+    if (admin_only && !user._id.equals(env.OWNER_MONGOOSE_ID)) {
+      return next(
+        new ApiError(
+          HttpStatus.Forbidden,
+          "Only owner can upload songs",
+        ),
+      );
     }
     req.user = user;
     next();
@@ -72,4 +82,8 @@ export const authMiddlewareNotStrict = (
   next: NextFunction,
 ) => {
   return authMiddleware(req, res, next, false);
+};
+
+export const authMiddlewareAdminOnly = (req: Request, res: Response, next: NextFunction) => {
+  return authMiddleware(req, res, next, true, true);
 };

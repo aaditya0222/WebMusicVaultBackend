@@ -22,6 +22,7 @@ import {
 import { validate } from "../middlewares/validate.middleware";
 import {
   authMiddleware,
+  authMiddlewareAdminOnly,
   authMiddlewareNotStrict,
 } from "../middlewares/auth.middleware";
 import { uploadLimiter } from "../services/song.services";
@@ -32,7 +33,7 @@ router.post(
   "/",
   uploadLimiter,
   rateLimiter({ max: 10, windowMs: 60 * 1000 }),
-  authMiddleware,
+  authMiddlewareAdminOnly,
   // upload.array("songs", 3),
   upload.fields([
     { name: "song", maxCount: 1 },
