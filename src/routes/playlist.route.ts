@@ -38,7 +38,7 @@ router.get(
 router.get(
   "/:playlistId/ids",
   rateLimiter({ max: 30, windowMs: 60 * 1000 }),
-  authMiddleware,
+  authMiddlewareNotStrict,
   validate(getPlaylistIdsSchema),
   getPlaylistIds,
 );

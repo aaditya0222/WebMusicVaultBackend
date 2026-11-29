@@ -471,7 +471,7 @@ const getPlaylistSongs = asyncHandler(async (req, res) => {
 
 const getPlaylistIds = asyncHandler(async (req, res): Promise<void> => {
   const { playlistId } = req.params;
-  const userId = req.user.id;
+  const userId = req.user?.id || null;
 
   // IDs only, never hydrated docs: same owner-or-public guard as the
   // hydrated route so a private playlist's song ids can't be enumerated.
@@ -553,13 +553,11 @@ const deletePlaylist = asyncHandler(
     // are NOT deleted, the playlist just stops referencing them.
     await playlist.deleteOne();
 
-    res
-      .status(HttpStatus.OK)
-      .json(
-        new ApiResponse(HttpStatus.OK, "Playlist deleted successfully", {
-          _id: playlistId,
-        }),
-      );
+    res.status(HttpStatus.OK).json(
+      new ApiResponse(HttpStatus.OK, "Playlist deleted successfully", {
+        _id: playlistId,
+      }),
+    );
   },
 );
 

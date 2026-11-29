@@ -38,10 +38,7 @@ export const authMiddleware = async (
     }
     if (admin_only && !user._id.equals(env.OWNER_MONGOOSE_ID)) {
       return next(
-        new ApiError(
-          HttpStatus.Forbidden,
-          "Only owner can upload songs",
-        ),
+        new ApiError(HttpStatus.Forbidden, "Only owner can upload songs"),
       );
     }
     req.user = user;
@@ -84,6 +81,10 @@ export const authMiddlewareNotStrict = (
   return authMiddleware(req, res, next, false);
 };
 
-export const authMiddlewareAdminOnly = (req: Request, res: Response, next: NextFunction) => {
+export const authMiddlewareAdminOnly = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   return authMiddleware(req, res, next, true, true);
 };
