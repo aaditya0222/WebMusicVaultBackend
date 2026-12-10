@@ -5,7 +5,7 @@ import Like from "../models/like.model";
 import { HttpStatus } from "../utils/HttpStatus";
 import ApiResponse from "../utils/ApiResponse";
 import ApiError from "../utils/ApiError";
-import { getSongsUrl } from "../config/cloudinary";
+import { toClientSong } from "../utils/songResponse";
 import { ErrorCode } from "../utils/ErrorCode";
 import { Types } from "mongoose";
 import { MongoServerError } from "mongodb";
@@ -45,11 +45,9 @@ const toggleSongLike = asyncHandler(async (req: Request, res: Response) => {
     await Like.create(likeData);
   } catch (error) {
     if (error instanceof MongoServerError && error.code === 11000) {
-      throw new ApiError(
-        HttpStatus.Conflict,
-        "Song already liked",
-        { code: ErrorCode.DUPLICATE_REQUEST },
-      );
+      throw new ApiError(HttpStatus.Conflict, "Song already liked", {
+        code: ErrorCode.DUPLICATE_REQUEST,
+      });
     }
     throw error;
   }
@@ -106,21 +104,6 @@ const getLikedSongs = asyncHandler(async (req: Request, res: Response) => {
         pipeline: [
           {
             $lookup: {
-              from: "users",
-              localField: "owner",
-              foreignField: "_id",
-              as: "owner",
-              pipeline: [{ $project: { username: 1 } }],
-            },
-          },
-          {
-            $unwind: {
-              path: "$owner",
-              preserveNullAndEmptyArrays: true,
-            },
-          },
-          {
-            $lookup: {
               from: "likes",
               let: { songId: "$_id", currentUserId: currentUserId },
               //the mongodb will treat currentUserId as undefined if we directly use it there cuz there we are using moongodb operators and nested
@@ -147,17 +130,13 @@ const getLikedSongs = asyncHandler(async (req: Request, res: Response) => {
           {
             $project: {
               title: 1,
-              extension: 1,
               duration: 1,
               artist: 1,
               publicId: 1,
               coverImageUrl: 1,
-              owner: 1,
-              createdAt: 1,
-              updatedAt: 1,
-              playCount: 1,
               isLiked: 1,
               palette: 1,
+              playCount: 1,
             },
           },
         ],
@@ -183,14 +162,12 @@ const getLikedSongs = asyncHandler(async (req: Request, res: Response) => {
   }
   const isOwnerFavourite = targetUserId.equals(ownerId);
   const data = {
-    _id: userId,
     name: isOwnerFavourite ? "Owner's Favourite Songs" : "Favourite Songs",
     description: isOwnerFavourite
       ? "This playlist contains owner's favourite songs"
       : "This playlist contains your favourite songs",
-    status: isOwnerFavourite ? "public" : "private",
     isDefault: true,
-    songs: getSongsUrl(songs),
+    songs: songs.map(toClientSong),
     nextCursor,
     hasMoreSongs,
   };

@@ -3,7 +3,6 @@ import { UploadApiResponse } from "cloudinary";
 import { env } from "../config/env";
 import ApiError from "../utils/ApiError";
 import { HttpStatus } from "../utils/HttpStatus";
-import { SongI } from "../models/song.model";
 
 cloudinary.config({
   cloud_name: env.CLOUDINARY_CLOUD_NAME,
@@ -107,11 +106,5 @@ const getSongUrl = (
   });
 };
 
-const getSongsUrl = (songs: SongI[]): SongI[] => {
-  for (const song of songs) {
-    song.fileUrl = getSongUrl(song.publicId);
-  }
-  return songs;
-};
-export { uploadFile, deleteFile, getSongUrl, getSongsUrl };
+export { uploadFile, deleteFile, getSongUrl };
 export default cloudinary;

@@ -10,7 +10,8 @@ import { HttpStatus } from "../utils/HttpStatus";
 import Song from "../models/song.model";
 import { createPlaylistSchemaType } from "../schemas/playlist.schema";
 import { env } from "../config/env";
-import { getSongsUrl } from "../config/cloudinary";
+import { getPlaylistSongLimit } from "../config/playlistLimits";
+import { toClientSong } from "../utils/songResponse";
 
 const createPlaylist = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
@@ -58,10 +59,13 @@ const createPlaylist = asyncHandler(
         status: playlistData.status,
         description: playlistData.description,
         songs: playlistData.songs.length,
-        owner: playlistData.owner,
+        // The card renders owner.username; returning only the ObjectId left it
+        // blank until the next full playlist fetch.
+        owner: {
+          _id: req.user._id,
+          username: req.user.username,
+        },
         isDefault: playlistData.isDefault,
-        createdAt: playlistData.createdAt,
-        updatedAt: playlistData.updatedAt,
       }),
     );
   },
@@ -181,6 +185,30 @@ const getPlaylists = asyncHandler(async (req, res) => {
     result.defaultPlaylists.pop();
   }
 
+  // Strip fields the playlist list never renders (__v, timestamps, raw songs
+  // array, the populated owner's other columns).
+  type PlaylistSummary = {
+    _id: unknown;
+    name: string;
+    description?: string;
+    status: "private" | "public";
+    songs: number;
+    isDefault?: boolean;
+    owner?: { username?: string };
+  };
+  const slimPlaylist = (playlist: PlaylistSummary) => ({
+    _id: playlist._id,
+    name: playlist.name,
+    description: playlist.description,
+    status: playlist.status,
+    songs: playlist.songs,
+    isDefault: Boolean(playlist.isDefault),
+    owner: { username: playlist.owner?.username ?? "Unknown" },
+  });
+
+  result.defaultPlaylists = result.defaultPlaylists.map(slimPlaylist);
+  result.personalPlaylists = result.personalPlaylists.map(slimPlaylist);
+
   res
     .status(HttpStatus.OK)
     .json(
@@ -207,6 +235,8 @@ const addSongs = asyncHandler(async (req, res) => {
     message: string;
   };
   const skippedSongs: skippedSongT[] = [];
+  // Owner-curated playlists may hold more songs than regular user playlists.
+  const songLimit = getPlaylistSongLimit(playlist.owner.toString());
 
   // Batch existence check: one query for the whole request instead of a
   // sequential findById per id (DoS vector: was 1 query per array element).
@@ -232,11 +262,11 @@ const addSongs = asyncHandler(async (req, res) => {
       continue;
     }
     // Enforce per-playlist song limit
-    if (playlist.songs.length >= 50) {
+    if (playlist.songs.length >= songLimit) {
       skippedSongs.push({
         title: song.title,
         id: song._id,
-        message: "A playlist can hold up to 50 songs",
+        message: `A playlist can hold up to ${songLimit} songs`,
       });
       continue;
     }
@@ -245,7 +275,13 @@ const addSongs = asyncHandler(async (req, res) => {
   await playlist.save();
   res.status(HttpStatus.OK).json(
     new ApiResponse(HttpStatus.OK, "Successfully added song to the playlist", {
-      playlist,
+      // The UI only needs the name for its toast; sending the whole document
+      // meant echoing every song id (plus owner/timestamps) per add.
+      playlist: {
+        _id: playlist._id,
+        name: playlist.name,
+        songs: playlist.songs.length,
+      },
       skipped: skippedSongs,
     }),
   );
@@ -276,15 +312,14 @@ const removeSongs = asyncHandler(async (req, res) => {
     await playlist.save();
   }
 
-  res
-    .status(HttpStatus.OK)
-    .json(
-      new ApiResponse(
-        HttpStatus.OK,
-        "Successfully removed song from the playlist",
-        { playlist, removed },
-      ),
-    );
+  res.status(HttpStatus.OK).json(
+    new ApiResponse(
+      HttpStatus.OK,
+      "Successfully removed song from the playlist",
+
+      { removed },
+    ),
+  );
 });
 const updatePlaylist = asyncHandler(async (req, res) => {
   const { playlistId } = req.params;
@@ -338,10 +373,7 @@ const updatePlaylist = asyncHandler(async (req, res) => {
       status: playlistData.status,
       description: playlistData.description,
       songs: playlistData.songs.length,
-      owner: playlistData.owner,
       isDefault: playlistData.isDefault,
-      createdAt: playlistData.createdAt,
-      updatedAt: playlistData.updatedAt,
     }),
   );
 });
@@ -382,21 +414,6 @@ const getPlaylistSongs = asyncHandler(async (req, res) => {
 
           {
             $lookup: {
-              from: "users",
-              localField: "owner",
-              foreignField: "_id",
-              as: "owner",
-              pipeline: [{ $project: { username: 1 } }],
-            },
-          },
-          {
-            $unwind: {
-              path: "$owner",
-              preserveNullAndEmptyArrays: true,
-            },
-          },
-          {
-            $lookup: {
               from: "likes",
               let: { songId: "$_id" },
               pipeline: [
@@ -422,17 +439,13 @@ const getPlaylistSongs = asyncHandler(async (req, res) => {
           {
             $project: {
               title: 1,
-              extension: 1,
               duration: 1,
               artist: 1,
               publicId: 1,
               coverImageUrl: 1,
-              owner: 1,
-              createdAt: 1,
-              updatedAt: 1,
-              playCount: 1,
               isLiked: 1,
               palette: 1,
+              playCount: 1,
             },
           },
         ],
@@ -461,8 +474,13 @@ const getPlaylistSongs = asyncHandler(async (req, res) => {
 
   res.status(HttpStatus.OK).json(
     new ApiResponse(HttpStatus.OK, "Playlist songs fetched successfully", {
-      ...playlist,
-      songs: getSongsUrl(songs),
+      _id: playlist._id,
+      name: playlist.name,
+      description: playlist.description,
+      status: playlist.status,
+      isDefault: playlist.isDefault,
+      songLimit: getPlaylistSongLimit(playlist.owner.toString()),
+      songs: songs.map(toClientSong),
       nextCursor,
       hasMoreSongs,
     }),
@@ -499,9 +517,7 @@ const getMoreDefaultPlaylists = asyncHandler(
       owner: new Types.ObjectId(env.OWNER_MONGOOSE_ID),
       status: "public",
     })
-      .select(
-        "name description status songs owner createdAt updatedAt isDefault",
-      )
+      .select("name songs owner isDefault")
       .lean();
 
     // Populate owner username
@@ -509,8 +525,10 @@ const getMoreDefaultPlaylists = asyncHandler(
       playlists.map(async (p) => {
         const owner = await User.findById(p.owner).select("username").lean();
         return {
-          ...p,
-          owner: owner ? { username: owner.username } : { username: "Unknown" },
+          _id: p._id,
+          name: p.name,
+          isDefault: Boolean(p.isDefault),
+          owner: { username: owner ? owner.username : "Unknown" },
           songs: p.songs.length,
         };
       }),
@@ -553,11 +571,11 @@ const deletePlaylist = asyncHandler(
     // are NOT deleted, the playlist just stops referencing them.
     await playlist.deleteOne();
 
-    res.status(HttpStatus.OK).json(
-      new ApiResponse(HttpStatus.OK, "Playlist deleted successfully", {
-        _id: playlistId,
-      }),
-    );
+    res
+      .status(HttpStatus.OK)
+      .json(
+        new ApiResponse(HttpStatus.OK, "Playlist deleted successfully", null),
+      );
   },
 );
 

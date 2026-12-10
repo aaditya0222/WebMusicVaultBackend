@@ -2,14 +2,11 @@ import ApiError from "../utils/ApiError";
 import { HttpStatus } from "../utils/HttpStatus";
 import { ErrorCode } from "../utils/ErrorCode";
 import { UploadApiResponse } from "cloudinary";
-import {
-  deleteFile,
-  getSongUrl,
-  getSongsUrl,
-  uploadFile,
-} from "../config/cloudinary";
+import { deleteFile, getSongUrl, uploadFile } from "../config/cloudinary";
 import Song from "../models/song.model";
 import type { SongI } from "../models/song.model";
+import { toClientSong } from "../utils/songResponse";
+import type { ClientSong } from "../utils/songResponse";
 import { PipelineStage, SortOrder, Types } from "mongoose";
 import { env } from "../config/env";
 import {
@@ -335,7 +332,6 @@ const buildAtlasSearchPipeline = ({
   cursor,
   cursorQuery,
   likePipeline,
-  ownerPipeline,
 }: {
   query: string;
   limit: number;
@@ -344,7 +340,6 @@ const buildAtlasSearchPipeline = ({
   cursor: cursorT;
   cursorQuery: FilterQuery<SongI>;
   likePipeline: PipelineStage[];
-  ownerPipeline: PipelineStage[];
 }): PipelineStage[] => {
   // $search MUST be the first stage of the aggregation.
   const searchStage = {
@@ -450,7 +445,6 @@ const buildAtlasSearchPipeline = ({
       { $sort: { searchScore: -1, playCount: -1, _id: -1 } },
       { $limit: limit + 1 },
       ...likePipeline,
-      ...ownerPipeline,
     ];
   }
 
@@ -471,7 +465,6 @@ const buildAtlasSearchPipeline = ({
     { $sort: sort },
     { $limit: limit + 1 },
     ...likePipeline,
-    ...ownerPipeline,
   ];
 };
 
@@ -506,23 +499,6 @@ const getLikePipeline = (userId: Types.ObjectId): PipelineStage[] => {
     },
   ];
 };
-const getOwnerPipeline = (): PipelineStage[] => {
-  return [
-    {
-      $lookup: {
-        from: "users",
-        localField: "owner",
-        foreignField: "_id",
-        as: "owner",
-        pipeline: [{ $project: { username: 1 } }],
-      },
-    },
-    {
-      $addFields: { owner: { $first: "$owner" } },
-    },
-  ];
-};
-
 const getSongsOrSearchSongsService = async ({
   sortBy,
   sortOrder,
@@ -531,7 +507,7 @@ const getSongsOrSearchSongsService = async ({
   query,
   userId,
 }: getSongsOrSearchSongsServiceI): Promise<{
-  songs: SongI[];
+  songs: ClientSong[];
   nextCursor: cursorT;
   hasMoreSongs: boolean;
 }> => {
@@ -564,7 +540,6 @@ const getSongsOrSearchSongsService = async ({
     ];
   };
 
-  const ownerPipeline = getOwnerPipeline();
   const likePipeline = userId ? getLikePipeline(userId) : [];
 
   const target = userId
@@ -576,11 +551,7 @@ const getSongsOrSearchSongsService = async ({
     _id: { $nin: pinnedSongIds },
   });
   if (!isSearch) {
-    songs = await Song.aggregate([
-      ...filterPipeline,
-      ...likePipeline,
-      ...ownerPipeline,
-    ]);
+    songs = await Song.aggregate([...filterPipeline, ...likePipeline]);
   } else {
     // ── ATLAS SEARCH ──────────────────────────────────────────────
     // $search (index: songs_search_index) with compound.should against
@@ -595,7 +566,6 @@ const getSongsOrSearchSongsService = async ({
         cursor,
         cursorQuery,
         likePipeline,
-        ownerPipeline,
       }),
     );
   }
@@ -604,7 +574,6 @@ const getSongsOrSearchSongsService = async ({
     hasMoreSongs = true;
     songs.pop();
   }
-  songs = getSongsUrl(songs);
 
   if (!hasMoreSongs || songs.length === 0) {
     nextCursor = undefined;
@@ -633,45 +602,30 @@ const getSongsOrSearchSongsService = async ({
     }
   }
 
-  // searchScore (from $meta: "searchScore") is intentionally kept on each
-  // result doc so consumers can see the Atlas relevance ranking.
-
-  return { songs, nextCursor, hasMoreSongs };
+  // Cursor needs values from the raw documents (searchScore/playCount/date),
+  // so sanitize only after it has been built.
+  return {
+    songs: songs.map(toClientSong),
+    nextCursor,
+    hasMoreSongs,
+  };
 };
 
 const getSongByIdService = async (
   songId: string,
   userId?: Types.ObjectId,
-): Promise<SongI | null> => {
+): Promise<ClientSong | null> => {
   const likePipeline = userId ? getLikePipeline(userId) : [];
-
-  const ownerPipeline: PipelineStage[] = [
-    {
-      $lookup: {
-        from: "users",
-        localField: "owner",
-        foreignField: "_id",
-        as: "owner",
-        pipeline: [{ $project: { username: 1 } }],
-      },
-    },
-    {
-      $addFields: { owner: { $first: "$owner" } },
-    },
-  ];
 
   const songArray = await Song.aggregate([
     {
       $match: { _id: new Types.ObjectId(songId) },
     },
     ...likePipeline,
-    ...ownerPipeline,
   ]);
 
   if (songArray.length === 0) return null;
-  const song = songArray[0];
-  song.fileUrl = getSongUrl(song.publicId);
-  return song;
+  return toClientSong(songArray[0]);
 };
 
 const updateSongFieldsService = async ({
@@ -792,7 +746,7 @@ const pinSongService = async ({
 };
 const getPinnedSongsService = async (
   userId?: Types.ObjectId,
-): Promise<SongI[]> => {
+): Promise<ClientSong[]> => {
   const target = userId
     ? await User.findById(userId).select("pinnedSongs")
     : await User.findOne({ role: "admin" }).select("pinnedSongs");
@@ -802,44 +756,38 @@ const getPinnedSongsService = async (
   }
 
   const likePipeline = userId ? getLikePipeline(userId) : [];
-  const ownerPipeline = getOwnerPipeline();
 
   const pinnedSongs = await Song.aggregate([
     { $match: { _id: { $in: pinnedSongIds } } },
     ...likePipeline,
-    ...ownerPipeline,
   ]);
+
+  type PinnedSong = (typeof pinnedSongs)[number];
 
   const orderedPinnedSongs = pinnedSongIds
     .map((id) =>
       pinnedSongs.find((song) => song._id.toString() === id.toString()),
     )
-    .filter((song): song is SongI => song !== undefined);
-  // `song is SongI` is a TypeScript type predicate.
-  // It tells TypeScript that if this callback returns `true`,
-  // `song` is guaranteed to be a `SongI` (not `undefined`).
-
-  return getSongsUrl(orderedPinnedSongs);
+    .filter((song): song is PinnedSong => !!song);
+  return orderedPinnedSongs.map(toClientSong);
 };
 
 const getSongsByIdsService = async (
   songIds: string[],
   userId?: Types.ObjectId,
-): Promise<SongI[]> => {
+): Promise<ClientSong[]> => {
   const likePipeline = userId ? getLikePipeline(userId) : [];
-  const ownerPipeline = getOwnerPipeline();
 
   const songsById = await Song.aggregate([
     { $match: { _id: { $in: songIds.map((id) => new Types.ObjectId(id)) } } },
     ...likePipeline,
-    ...ownerPipeline,
   ]);
 
   const orderedSongs = songIds
     .map((id) => songsById.find((song) => song._id.toString() === id))
-    .filter((song): song is SongI => song !== undefined);
+    .filter((song): song is NonNullable<(typeof songsById)[number]> => !!song);
 
-  return getSongsUrl(orderedSongs);
+  return orderedSongs.map(toClientSong);
 };
 
 const getAllSongIdsService = async (): Promise<string[]> => {

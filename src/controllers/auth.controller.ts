@@ -27,6 +27,7 @@ import {
   changePasswordService,
   checkPasswordService,
   changeEmailService,
+  getUserDetailsToSend,
 } from "../services/auth.services";
 import type { UserI } from "../models/user.model";
 import User from "../models/user.model";
@@ -176,7 +177,7 @@ const setPassword = asyncHandler(async (req: Request, res: Response) => {
     .cookie("refreshToken", refreshToken, options)
     .json(
       new ApiResponse(HttpStatus.OK, "Successfully set password", {
-        user,
+        user: getUserDetailsToSend(user),
         accessToken,
       }),
     );
@@ -193,7 +194,7 @@ const changePassword = asyncHandler(async (req: Request, res: Response) => {
     .cookie("refreshToken", refreshToken, options)
     .json(
       new ApiResponse(HttpStatus.OK, "Successfully changed password", {
-        user,
+        user: getUserDetailsToSend(user),
         accessToken,
       }),
     );
@@ -240,7 +241,7 @@ const changeEmail = asyncHandler(async (req: Request, res: Response) => {
     .cookie("refreshToken", refreshToken, options)
     .json(
       new ApiResponse(HttpStatus.OK, "Successfully changed email", {
-        user,
+        user: getUserDetailsToSend(user),
         accessToken,
       }),
     );

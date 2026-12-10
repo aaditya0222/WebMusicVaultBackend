@@ -28,7 +28,6 @@ interface LoginAndRegisterData {
   email: string;
   role: "user" | "admin";
   avatar: string;
-  _id: Types.ObjectId;
   isEmailVerified: boolean;
 }
 
@@ -37,9 +36,16 @@ const verifyOtp = async (otp: string, hashedOtp: string): Promise<boolean> => {
 };
 
 export const getUserDetailsToSend = (user: UserI): LoginAndRegisterData => {
-  const { authProviders, createdAt, updatedAt, __v, ...requiredData } =
-    user.toJSON();
-  return requiredData as LoginAndRegisterData;
+  // Explicit allow-list: the client only renders these six fields. Sending
+  // the whole doc leaked _id, pinnedSongs, authProviders and timestamps.
+  return {
+    username: user.username,
+    displayName: user.displayName,
+    email: user.email,
+    avatar: user.avatar,
+    role: user.role,
+    isEmailVerified: user.isEmailVerified,
+  };
 };
 
 const generateAccessToken = (payload: TokenPayload): string => {

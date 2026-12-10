@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_PLAYLIST_BATCH_SIZE } from "../config/playlistLimits";
 
 const name = z
   .string()
@@ -34,7 +35,9 @@ const modifyPlaylistSongSchema = z.object({
     playlistId: objectId,
   }),
   body: z.object({
-    songIds: z.array(objectId).max(50),
+    // Input limit: the UI selects at most 25 songs per action. The playlist
+    // size cap (50 / 200 by owner) is enforced in the controller.
+    songIds: z.array(objectId).max(MAX_PLAYLIST_BATCH_SIZE),
   }),
 });
 const removePlaylistSongSchema = z.object({
@@ -42,7 +45,7 @@ const removePlaylistSongSchema = z.object({
     playlistId: objectId,
   }),
   body: z.object({
-    songIds: z.array(objectId).max(50),
+    songIds: z.array(objectId).max(MAX_PLAYLIST_BATCH_SIZE),
   }),
 });
 const getPlaylistSongsSchema = z.object({
@@ -50,7 +53,12 @@ const getPlaylistSongsSchema = z.object({
     playlistId: objectId,
   }),
   query: z.object({
-    limit: z.coerce.number().int("Limit must be a whole number").min(1).max(25).default(20),
+    limit: z.coerce
+      .number()
+      .int("Limit must be a whole number")
+      .min(1)
+      .max(25)
+      .default(20),
     // Cursor is the last song's _id — must be hex before the controller
     // casts it into Types.ObjectId (throwing constructor → else 500s).
     cursor: z

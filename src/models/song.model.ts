@@ -8,6 +8,7 @@ export interface SongPalette {
 }
 
 export interface SongI {
+  _id: Types.ObjectId;
   title: string;
   extension: string;
   duration: number;

@@ -31,16 +31,12 @@ const uploadSong = asyncHandler(
     const body: uploadSongRequest = req.body;
     const files = songFilesSchema.parse(req.files);
 
-    const uploadRes = await uploadSongService(body, files, req.user._id);
+    await uploadSongService(body, files, req.user._id);
 
     res
       .status(HttpStatus.Created)
       .json(
-        new ApiResponse(
-          HttpStatus.Created,
-          "Song uploaded successfully",
-          uploadRes,
-        ),
+        new ApiResponse(HttpStatus.Created, "Song uploaded successfully", null),
       );
   },
 );
@@ -114,15 +110,14 @@ const updateRequiredFieldsOfSong = asyncHandler(
       userId: req.user._id,
       coverImage,
     });
-    res
-      .status(HttpStatus.OK)
-      .json(
-        new ApiResponse(
-          HttpStatus.OK,
-          "Song updated successfully",
-          updatedSong,
-        ),
-      );
+    res.status(HttpStatus.OK).json(
+      new ApiResponse(HttpStatus.OK, "Song updated successfully", {
+        _id: updatedSong._id,
+        title: updatedSong.title,
+        artist: updatedSong.artist,
+        coverImageUrl: updatedSong.coverImageUrl,
+      }),
+    );
   },
 );
 
