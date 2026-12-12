@@ -7,13 +7,22 @@ export const PLAYLIST_SONG_LIMIT = 50;
 export const OWNER_PLAYLIST_SONG_LIMIT = 200;
 
 /**
- * Max song ids accepted in one add/remove request. Matches the UI selection
- * cap (25 per selection) — it is an input limit, not a playlist size limit.
+ * Max song ids accepted in one add request for the site owner. The request is
+ * also hard-capped by the zod schema (MAX_PLAYLIST_BATCH_SIZE).
  */
 export const MAX_PLAYLIST_BATCH_SIZE = 25;
 
+/** Max song ids a normal user may add in one request (UI selection cap). */
+export const USER_PLAYLIST_BATCH_SIZE = 10;
+
+/** True when the given user id belongs to the site owner. */
+export const isOwnerId = (userId: string): boolean =>
+  userId.toLowerCase() === env.OWNER_MONGOOSE_ID.toLowerCase();
+
 /** Owner-owned playlists are allowed to grow larger than user playlists. */
 export const getPlaylistSongLimit = (ownerId: string): number =>
-  ownerId.toLowerCase() === env.OWNER_MONGOOSE_ID.toLowerCase()
-    ? OWNER_PLAYLIST_SONG_LIMIT
-    : PLAYLIST_SONG_LIMIT;
+  isOwnerId(ownerId) ? OWNER_PLAYLIST_SONG_LIMIT : PLAYLIST_SONG_LIMIT;
+
+/** Max songs one requester may add at once: 25 for the owner, 10 otherwise. */
+export const getPlaylistBatchLimit = (userId: string): number =>
+  isOwnerId(userId) ? MAX_PLAYLIST_BATCH_SIZE : USER_PLAYLIST_BATCH_SIZE;

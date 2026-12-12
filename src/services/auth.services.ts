@@ -29,6 +29,8 @@ interface LoginAndRegisterData {
   role: "user" | "admin";
   avatar: string;
   isEmailVerified: boolean;
+  /** True only for the site owner — unlocks owner-only limits in the client. */
+  isOwner: boolean;
 }
 
 const verifyOtp = async (otp: string, hashedOtp: string): Promise<boolean> => {
@@ -36,7 +38,7 @@ const verifyOtp = async (otp: string, hashedOtp: string): Promise<boolean> => {
 };
 
 export const getUserDetailsToSend = (user: UserI): LoginAndRegisterData => {
-  // Explicit allow-list: the client only renders these six fields. Sending
+  // Explicit allow-list: the client only renders these fields. Sending
   // the whole doc leaked _id, pinnedSongs, authProviders and timestamps.
   return {
     username: user.username,
@@ -45,6 +47,9 @@ export const getUserDetailsToSend = (user: UserI): LoginAndRegisterData => {
     avatar: user.avatar,
     role: user.role,
     isEmailVerified: user.isEmailVerified,
+    // Lets the client show the owner-only 25-song selection cap without
+    // having to know the owner's Mongo id.
+    isOwner: user._id.equals(env.OWNER_MONGOOSE_ID),
   };
 };
 

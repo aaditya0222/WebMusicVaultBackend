@@ -10,7 +10,10 @@ import { HttpStatus } from "../utils/HttpStatus";
 import Song from "../models/song.model";
 import { createPlaylistSchemaType } from "../schemas/playlist.schema";
 import { env } from "../config/env";
-import { getPlaylistSongLimit } from "../config/playlistLimits";
+import {
+  getPlaylistBatchLimit,
+  getPlaylistSongLimit,
+} from "../config/playlistLimits";
 import { toClientSong } from "../utils/songResponse";
 
 const createPlaylist = asyncHandler(
@@ -229,19 +232,37 @@ const addSongs = asyncHandler(async (req, res) => {
       "This playlist doesn't belongs to current user",
     );
   }
+  // Owner may add 25 at once, everyone else 10 (matches the UI selection cap).
+  const batchLimit = getPlaylistBatchLimit(req.user._id.toString());
+  if (songIds.length > batchLimit) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      `You can add up to ${batchLimit} songs at a time`,
+    );
+  }
   type skippedSongT = {
     title?: string;
+    artist?: string;
     id: Types.ObjectId;
     message: string;
   };
+  type addedSongT = {
+    title: string;
+    artist?: string;
+    id: Types.ObjectId;
+  };
   const skippedSongs: skippedSongT[] = [];
+  const addedSongs: addedSongT[] = [];
   // Owner-curated playlists may hold more songs than regular user playlists.
   const songLimit = getPlaylistSongLimit(playlist.owner.toString());
 
   // Batch existence check: one query for the whole request instead of a
   // sequential findById per id (DoS vector: was 1 query per array element).
   // Map-back preserves the per-request order of the responses below.
-  const songDocs = await Song.find({ _id: { $in: songIds } }, { title: 1 });
+  const songDocs = await Song.find(
+    { _id: { $in: songIds } },
+    { title: 1, artist: 1 },
+  );
   const songById = new Map(songDocs.map((song) => [song._id.toString(), song]));
 
   for (const songId of songIds) {
@@ -256,8 +277,9 @@ const addSongs = asyncHandler(async (req, res) => {
     if (playlist.songs.includes(song._id)) {
       skippedSongs.push({
         title: song.title,
+        artist: song.artist,
         id: song._id,
-        message: `'${song.title}' is already present in the playlist`,
+        message: "Already in this playlist",
       });
       continue;
     }
@@ -271,17 +293,23 @@ const addSongs = asyncHandler(async (req, res) => {
       continue;
     }
     playlist.songs.push(songId);
+    addedSongs.push({
+      id: song._id,
+      title: song.title,
+      artist: song.artist,
+    });
   }
   await playlist.save();
   res.status(HttpStatus.OK).json(
     new ApiResponse(HttpStatus.OK, "Successfully added song to the playlist", {
-      // The UI only needs the name for its toast; sending the whole document
-      // meant echoing every song id (plus owner/timestamps) per add.
+      // The picker only needs the name for its header; the per-song lists let
+      // the bulk UI tell the user exactly what went in and what was skipped.
       playlist: {
         _id: playlist._id,
         name: playlist.name,
         songs: playlist.songs.length,
       },
+      added: addedSongs,
       skipped: skippedSongs,
     }),
   );
@@ -480,6 +508,9 @@ const getPlaylistSongs = asyncHandler(async (req, res) => {
       status: playlist.status,
       isDefault: playlist.isDefault,
       songLimit: getPlaylistSongLimit(playlist.owner.toString()),
+      // Only the owner can add/remove songs — used to hide those actions in
+      // the UI instead of letting the request fail with a 403.
+      canEdit: userId ? playlist.owner.equals(userId) : false,
       songs: songs.map(toClientSong),
       nextCursor,
       hasMoreSongs,
