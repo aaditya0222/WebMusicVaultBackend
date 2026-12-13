@@ -12,11 +12,16 @@ interface RateLimiterOptions {
 const defaultOptions: Required<RateLimiterOptions> = {
   windowMs: 60 * 1000, //1min
   max: 60,
+  // The bucket must include the route. These limiters run before the auth
+  // middleware, so `req.user` is normally empty and the key falls back to the
+  // IP; without the method + route in it, every limiter shared a single
+  // counter per user/IP and traffic on one route consumed (and 429'd) the
+  // budget of the others — e.g. browsing playlists blocked bulk add/remove.
   keyGenerator: (req) => {
-    const userId = (req as any).user?._id;
-    return userId
-      ? `rate_limit:user:${userId}`
-      : `rate_limit:ip:${req.ip ?? "unknown"}`;
+    const userId = (req as any).user?._id?.toString();
+    const who = userId ? `user:${userId}` : `ip:${req.ip ?? "unknown"}`;
+    const route = req.route?.path ?? req.path;
+    return `rate_limit:${who}:${req.method} ${req.baseUrl}${route}`;
   },
   message: "Too many requests, please try again later",
 };
