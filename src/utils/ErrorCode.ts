@@ -14,6 +14,7 @@ export enum ErrorCode {
   // System
   MAINTENANCE_MODE = "MAINTENANCE_MODE",
   RATE_LIMITED = "RATE_LIMITED",
+  SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE",
 
   // Duplicate-request idempotency (double-tap races) — frontend treats this
   // code as "desired end-state already holds", silently accepting

@@ -26,3 +26,13 @@ export const getPlaylistSongLimit = (ownerId: string): number =>
 /** Max songs one requester may add at once: 25 for the owner, 10 otherwise. */
 export const getPlaylistBatchLimit = (userId: string): number =>
   isOwnerId(userId) ? MAX_PLAYLIST_BATCH_SIZE : USER_PLAYLIST_BATCH_SIZE;
+
+/** Max number of playlists a normal user may create. */
+export const PLAYLIST_COUNT_LIMIT = 10;
+
+/** Cap for the site owner's own playlists (curated sets). */
+export const OWNER_PLAYLIST_COUNT_LIMIT = 25;
+
+/** Max playlists one user may create: 25 for the owner, 10 otherwise. */
+export const getPlaylistCountLimit = (userId: string): number =>
+  isOwnerId(userId) ? OWNER_PLAYLIST_COUNT_LIMIT : PLAYLIST_COUNT_LIMIT;

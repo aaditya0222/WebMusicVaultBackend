@@ -12,6 +12,7 @@ import { createPlaylistSchemaType } from "../schemas/playlist.schema";
 import { env } from "../config/env";
 import {
   getPlaylistBatchLimit,
+  getPlaylistCountLimit,
   getPlaylistSongLimit,
 } from "../config/playlistLimits";
 import { toClientSong } from "../utils/songResponse";
@@ -20,11 +21,17 @@ const createPlaylist = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { name, status, description } = req.body as createPlaylistSchemaType;
     // Enforce per-user playlist limit
-    const playlistCount = await Playlist.countDocuments({ owner: req.user.id });
-    if (playlistCount >= 10) {
+    const playlistCountLimit = getPlaylistCountLimit(req.user._id.toString());
+    // Default (liked-songs) playlists are created automatically, so they don't
+    // count against the cap — this matches the counter the UI shows.
+    const playlistCount = await Playlist.countDocuments({
+      owner: req.user.id,
+      isDefault: { $ne: true },
+    });
+    if (playlistCount >= playlistCountLimit) {
       throw new ApiError(
         HttpStatus.BadRequest,
-        "You can create up to 10 playlists. Delete one to add another.",
+        `You can create up to ${playlistCountLimit} playlists. Delete one to add another.`,
       );
     }
     const existingPlaylist = await Playlist.findOne({
